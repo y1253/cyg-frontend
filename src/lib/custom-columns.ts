@@ -43,4 +43,5 @@ export const QBO_KIND_LABELS: Record<string, string> = {
   FIELD: 'QuickBooks custom field',
   LOCATION: 'QuickBooks location',
   CUSTOMER: 'QuickBooks customer',
+  TAXCODE: 'QuickBooks tax code',
 };

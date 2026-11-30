@@ -32,6 +32,7 @@ import {
 } from '@/components/ui/select';
 import type { BankCategory, BankTransactionRow } from '@/api/bankTransactions';
 import { BankCustomCell } from './BankCustomCell';
+import { BankDescriptionCell } from './BankDescriptionCell';
 import { QBO_KIND_LABELS } from '@/lib/custom-columns';
 import {
   useBankColumns,
@@ -191,9 +192,9 @@ function EditDialog({
 
 /**
  * step11 (2026-11-23): the company's bank transactions as the customer API categorised them
- * (name, category, account; no bank description). Management changes a name / category —
- * through the customer API, which then updates QuickBooks. Splits are shown under their
- * transaction, read-only.
+ * (name, category, account). Management changes a name / category — through the customer
+ * API, which then updates QuickBooks. Splits are shown under their transaction, read-only.
+ * step11 part 6 (2026-11-29): with the description, editable in place (QuickBooks' memo).
  */
 export function BankTransactionsSection({
   companyId,
@@ -218,7 +219,11 @@ export function BankTransactionsSection({
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <div className="w-full max-w-sm">
-          <SearchInput value={search} onChange={setSearch} placeholder="Search name, category…" />
+          <SearchInput
+            value={search}
+            onChange={setSearch}
+            placeholder="Search name, description, category…"
+          />
         </div>
         {txns.isFetching && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
       </div>
@@ -238,6 +243,7 @@ export function BankTransactionsSection({
               <TableRow>
                 <TableHead>Date</TableHead>
                 <TableHead>Name</TableHead>
+                <TableHead>Description</TableHead>
                 <TableHead>Category</TableHead>
                 {columns.map((c) => (
                   <TableHead
@@ -270,6 +276,11 @@ export function BankTransactionsSection({
                         <span className="text-muted-foreground italic">Unclarified name</span>
                       )}
                       {split && <span className="ml-1 text-xs">(split)</span>}
+                    </TableCell>
+                    <TableCell className="max-w-72 whitespace-normal">
+                      {!split && (
+                        <BankDescriptionCell companyId={companyId} row={r} canEdit={canEdit} />
+                      )}
                     </TableCell>
                     <TableCell>
                       <Badge variant="outline" className="font-normal">

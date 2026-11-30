@@ -46,6 +46,12 @@ export interface FullName {
   descriptions: NameDescription[];
   followsContains: NameContains[];
   group: string;
+  /**
+   * step11 part 6: the QuickBooks payee type it is linked to, and whether that fixes its
+   * group (the company's push is on — a Vendor cannot become a Customer in QuickBooks).
+   */
+  qboType?: string | null;
+  groupLocked?: boolean;
   ruleKey: string;
   unclarified?: true;
   fields: NameField[];
@@ -64,6 +70,9 @@ export interface FullSubName {
   ownAgencies: boolean;
   agencyIds: number[];
   agencyAlone: boolean;
+  /** step11 part 6: its QuickBooks type (its own link, else its name's) and the group lock. */
+  qboType?: string | null;
+  groupLocked?: boolean;
 }
 
 export interface NameGroup {

@@ -4,8 +4,8 @@ import type { CustomColumnType } from '@/lib/custom-columns';
 /**
  * step11 (2026-11-23): a company's bank transactions with their name and category, read
  * from the customer API (which categorised them) through `/api/companies/:id/bank-transactions`.
- * Never the bank description. A change goes back through the customer API, which also
- * updates QuickBooks.
+ * step11 part 6 (2026-11-29): with their description (the row's own, else the bank's). A
+ * change goes back through the customer API, which also updates QuickBooks.
  */
 export interface BankTransactionRow {
   key: string;
@@ -13,6 +13,10 @@ export interface BankTransactionRow {
   kind: 'transaction' | 'split';
   splitOfId: number | null;
   date: string | null;
+  /** step11 part 6: the row's own description (QuickBooks' memo), else the bank's. */
+  description: string;
+  /** The bank's text when the row has its own description; null = `description` is it. */
+  bankDescription: string | null;
   name: string | null;
   subName: string | null;
   category: string;
@@ -38,7 +42,7 @@ export interface BankColumn {
   maxChars: number | null;
   required: boolean;
   options: Array<{ id: number; label: string }>;
-  qbo: 'CLASS' | 'FIELD' | 'LOCATION' | 'CUSTOMER' | null;
+  qbo: 'CLASS' | 'FIELD' | 'LOCATION' | 'CUSTOMER' | 'TAXCODE' | null;
 }
 
 export interface BankTransactionPage {
@@ -119,5 +123,24 @@ export function saveBankAnswer(
       body: JSON.stringify(body),
     },
     'Could not save the answer',
+  );
+}
+
+/** step11 part 6: a transaction's own description ('' = back to the bank's); answers it. */
+export function saveBankMemo(
+  token: string,
+  companyId: number,
+  id: number,
+  memo: string,
+): Promise<{ memo: string | null }> {
+  return call(
+    token,
+    `${base(companyId)}/${id}/memo`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ memo }),
+    },
+    'Could not save the description',
   );
 }

@@ -117,6 +117,8 @@ export function NameEditor({
 
   // ── Group ──
   const groupValue = sub ? (sub.group ?? PARENT) : name!.group;
+  // step11 part 6: linked to a QuickBooks payee while the push is on → QuickBooks' group.
+  const qboLock = (sub ?? name)?.groupLocked ? (sub ?? name)?.qboType : null;
   const [newGroup, setNewGroup] = useState<string | null>(null);
   const groupItems = {
     ...(sub ? { [PARENT]: "Same as its name" } : {}),
@@ -245,7 +247,7 @@ export function NameEditor({
               items={groupItems}
               value={groupValue}
               onValueChange={setGroup}
-              disabled={disabled}
+              disabled={disabled || !!qboLock}
             >
               <SelectTrigger size="sm" className="w-full min-w-0">
                 <SelectValue />
@@ -292,6 +294,11 @@ export function NameEditor({
           {newGroup !== null && (
             <p className="text-xs text-muted-foreground">
               Then pick the new group for this name.
+            </p>
+          )}
+          {qboLock && (
+            <p className="text-xs text-muted-foreground">
+              From QuickBooks ({qboLock}) — it can't be changed here.
             </p>
           )}
         </Section>
