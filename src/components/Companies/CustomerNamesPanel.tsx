@@ -1,7 +1,20 @@
-import { useMemo, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, ChevronDown, ChevronRight, GripVertical, Loader2, Pencil, X } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import {
+  useMemo,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  ArrowRight,
+  ChevronDown,
+  ChevronRight,
+  GripVertical,
+  Loader2,
+  Pencil,
+  X,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -9,25 +22,29 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog';
-import { useMergeCustomerNames } from '@/hooks/useCustomerNames';
-import { namesFullKey, useCustomerNamesFull, useEditNames } from '@/hooks/useCustomerNamesFull';
-import type { CustomerNameRule, MergeNamesBody } from '@/api/customerRules';
+} from "@/components/ui/dialog";
+import { useMergeCustomerNames } from "@/hooks/useCustomerNames";
+import {
+  namesFullKey,
+  useCustomerNamesFull,
+  useEditNames,
+} from "@/hooks/useCustomerNamesFull";
+import type { CustomerNameRule, MergeNamesBody } from "@/api/customerRules";
 import {
   NamesApiError,
   type FullSubName,
   type NameAnswer,
   type NameDescription,
-} from '@/api/customerNames';
-import { usePointerDrag } from '@/lib/pointer-drag';
-import { cn } from '@/lib/utils';
-import { pickLabel, pickValue } from '@/lib/name-picks';
-import { NameEditor } from './NameEditor';
+} from "@/api/customerNames";
+import { usePointerDrag } from "@/lib/pointer-drag";
+import { cn } from "@/lib/utils";
+import { pickLabel, pickValue } from "@/lib/name-picks";
+import { NameEditor } from "./NameEditor";
 
 /** A name or sub-name — what is merged, or merged into. */
 type End =
-  | { kind: 'name'; name: string; wrapper: boolean; unclarified: boolean }
-  | { kind: 'sub'; id: number; name: string; parent: string; category: string };
+  | { kind: "name"; name: string; wrapper: boolean; unclarified: boolean }
+  | { kind: "sub"; id: number; name: string; parent: string; category: string };
 
 const label = (e: End) => e.name;
 
@@ -36,24 +53,28 @@ const label = (e: End) => e.name;
  * refused drop shows no-drop instead of failing on the server.
  */
 function refusal(from: End, to: End): string | null {
-  if (from.kind === 'name' && from.unclarified) return 'Unclarified name cannot be merged';
-  if (to.kind === 'name' && to.unclarified) return 'Nothing can be merged into Unclarified name';
+  if (from.kind === "name" && from.unclarified)
+    return "Unclarified name cannot be merged";
+  if (to.kind === "name" && to.unclarified)
+    return "Nothing can be merged into Unclarified name";
   // 2026-11-27: a name with sub-names merges sub by sub (the customer API's `mergeWrapper`).
-  if (from.kind === 'name' && to.kind === 'name' && from.name === to.name) return 'Same name';
-  if (from.kind === 'name' && to.kind === 'sub' && to.parent === from.name)
-    return 'That is one of its own sub-names';
-  if (from.kind === 'sub' && to.kind === 'sub' && from.id === to.id) return 'Same sub-name';
-  if (from.kind === 'sub' && to.kind === 'name' && to.name === from.parent)
+  if (from.kind === "name" && to.kind === "name" && from.name === to.name)
+    return "Same name";
+  if (from.kind === "name" && to.kind === "sub" && to.parent === from.name)
+    return "That is one of its own sub-names";
+  if (from.kind === "sub" && to.kind === "sub" && from.id === to.id)
+    return "Same sub-name";
+  if (from.kind === "sub" && to.kind === "name" && to.name === from.parent)
     return `It is already under ${from.parent}`;
   return null;
 }
 
 function bodyOf(from: End, to: End): MergeNamesBody {
-  if (from.kind === 'name')
-    return to.kind === 'name'
+  if (from.kind === "name")
+    return to.kind === "name"
       ? { from: from.name, into: to.name }
       : { from: from.name, intoSubNameId: to.id };
-  return to.kind === 'name'
+  return to.kind === "name"
     ? { fromSubNameId: from.id, into: to.name }
     : { fromSubNameId: from.id, intoSubNameId: to.id };
 }
@@ -62,21 +83,21 @@ function mergeText(from: End, to: End): string[] {
   const lines: string[] = [];
   const f = label(from);
   const t = label(to);
-  if (from.kind === 'name' && from.wrapper)
+  if (from.kind === "name" && from.wrapper)
     lines.push(
-      to.kind === 'sub'
+      to.kind === "sub"
         ? `All of ${f}'s sub-names merge into ${t} and take its category; new transactions follow.`
         : `Each sub-name of ${f} joins ${t}'s sub-name of the same category, or moves under ${t} keeping its category; new transactions follow.`,
     );
-  else if (to.kind === 'name' && to.wrapper)
+  else if (to.kind === "name" && to.wrapper)
     lines.push(
       `Every transaction of ${f} moves under ${t}, into its sub-name of the same category (made if it has none), and new ones follow.`,
     );
-  else if (to.kind === 'sub')
+  else if (to.kind === "sub")
     lines.push(
       `Every transaction of ${f} moves under ${t} and takes its category (${to.category}) and split rules, and new ones follow.`,
     );
-  else if (from.kind === 'sub')
+  else if (from.kind === "sub")
     lines.push(
       `Every transaction of ${f} takes the plain name ${t} (no sub-name), its category and its split rules, and new ones follow.`,
     );
@@ -85,33 +106,38 @@ function mergeText(from: End, to: End): string[] {
       `Every transaction of ${f} takes the name ${t}, its category and its split rules, and new ones follow.`,
     );
   lines.push(
-    from.kind === 'sub'
+    from.kind === "sub"
       ? `${f} is removed — its files go along.`
       : `${f}'s own category and split rules are dropped.`,
   );
   lines.push(
-    from.kind === 'name'
-      ? `If this company sends bank transactions to QuickBooks, the payees are merged there too: ${f}'s QuickBooks transactions move to ${to.kind === 'sub' ? to.parent : t} and the old payee is made inactive (or simply renamed when QuickBooks has no ${to.kind === 'sub' ? to.parent : t}).`
-      : 'QuickBooks is updated on the next push.',
+    from.kind === "name"
+      ? `If this company sends bank transactions to QuickBooks, the payees are merged there too: ${f}'s QuickBooks transactions move to ${to.kind === "sub" ? to.parent : t} and the old payee is made inactive (or simply renamed when QuickBooks has no ${to.kind === "sub" ? to.parent : t}).`
+      : "QuickBooks is updated on the next push.",
   );
-  lines.push('Dragging back cannot split them again.');
+  lines.push("Dragging back cannot split them again.");
   return lines;
 }
 
 const money = (n: number) =>
-  n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  n.toLocaleString(undefined, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
 
 /** What the edit dialog opens on: a NAME rule keyed by the name. */
 export interface NameEdit {
   matchKey: string;
   name: string | null;
   category: string | null;
+  /** step11 part 5: a name with sub-names is only renamed (its categories are on them). */
+  renameOnly?: boolean;
 }
 
 /** What is dragged: a name, a sub-name, or one of a name's descriptions. */
 type DragItem =
-  | { kind: 'end'; end: End }
-  | { kind: 'desc'; key: string; description: string; owner: string };
+  | { kind: "end"; end: End }
+  | { kind: "desc"; key: string; description: string; owner: string };
 
 /**
  * step11 part 2 (2026-11-26): the Rules tab's Names list — every payee name of the
@@ -130,6 +156,7 @@ export function CustomerNamesPanel({
   canEdit,
   search,
   rules,
+  categories,
   onEdit,
   onRemoveRule,
 }: {
@@ -137,6 +164,7 @@ export function CustomerNamesPanel({
   canEdit: boolean;
   search: string;
   rules: CustomerNameRule[];
+  categories: string[];
   onEdit: (e: NameEdit) => void;
   onRemoveRule: (r: CustomerNameRule) => void;
 }) {
@@ -154,7 +182,10 @@ export function CustomerNamesPanel({
   const [open, setOpen] = useState<Set<string>>(new Set());
 
   const rulesOf = useMemo(() => {
-    const map = new Map<string, { own: CustomerNameRule | null; from: CustomerNameRule[] }>();
+    const map = new Map<
+      string,
+      { own: CustomerNameRule | null; from: CustomerNameRule[] }
+    >();
     const at = (k: string) => {
       const key = k.toLowerCase();
       let entry = map.get(key);
@@ -162,8 +193,9 @@ export function CustomerNamesPanel({
       return entry;
     };
     for (const r of rules) {
-      if (r.matchType !== 'NAME') continue;
-      if (r.name && r.name.toLowerCase() !== r.matchKey.toLowerCase()) at(r.name).from.push(r);
+      if (r.matchType !== "NAME") continue;
+      if (r.name && r.name.toLowerCase() !== r.matchKey.toLowerCase())
+        at(r.name).from.push(r);
       else at(r.matchKey).own = r;
     }
     return map;
@@ -184,15 +216,15 @@ export function CustomerNamesPanel({
     for (const n of data?.names.names ?? []) {
       const subs = subsOf.get(n.name.toLowerCase()) ?? [];
       map.set(`n:${n.name}`, {
-        kind: 'name',
+        kind: "name",
         name: n.name,
-        wrapper: subs.length > 0,
+        wrapper: subs.length > 0 && !n.unclarified,
         unclarified: !!n.unclarified,
       });
     }
     for (const s of data?.subNames ?? [])
       map.set(`s:${s.id}`, {
-        kind: 'sub',
+        kind: "sub",
         id: s.id,
         name: s.name,
         parent: s.parent,
@@ -203,25 +235,27 @@ export function CustomerNamesPanel({
 
   const refuse = (item: DragItem, key: string): string | null => {
     const to = ends.get(key);
-    if (!to) return 'Drop it on a name';
-    if (item.kind === 'end') return refusal(item.end, to);
-    if (to.kind === 'name' && to.unclarified) return 'Drop it on a real name';
-    if (to.kind === 'name' && to.wrapper) return `${to.name} has sub-names — drop it on one of them`;
-    if (to.name.toLowerCase() === item.owner.toLowerCase()) return 'It is already there';
+    if (!to) return "Drop it on a name";
+    if (item.kind === "end") return refusal(item.end, to);
+    if (to.kind === "name" && to.unclarified) return "Drop it on a real name";
+    if (to.kind === "name" && to.wrapper)
+      return `${to.name} has sub-names — drop it on one of them`;
+    if (to.name.toLowerCase() === item.owner.toLowerCase())
+      return "It is already there";
     return null;
   };
 
   const moveDescription = (key: string, to: End, replace: boolean) => {
     edit.mutate(
       {
-        method: 'PUT',
-        path: '/names/description-rule',
+        method: "PUT",
+        path: "/names/description-rule",
         body: {
-          matchType: 'DESCRIPTION',
+          matchType: "DESCRIPTION",
           matchKey: key,
-          name: to.kind === 'sub' ? to.parent : to.name,
+          name: to.kind === "sub" ? to.parent : to.name,
           category: null,
-          ...(to.kind === 'sub' ? { subNameId: to.id } : {}),
+          ...(to.kind === "sub" ? { subNameId: to.id } : {}),
           ...(replace ? { replace: true } : {}),
         },
       },
@@ -241,12 +275,17 @@ export function CustomerNamesPanel({
     refuse,
     onDrop: (item, key) => {
       const to = ends.get(key)!;
-      if (item.kind === 'end') {
+      if (item.kind === "end") {
         merge.reset();
         setMerging({ from: item.end, to });
       } else {
         edit.reset();
-        setMoving({ key: item.key, description: item.description, to, conflict: null });
+        setMoving({
+          key: item.key,
+          description: item.description,
+          to,
+          conflict: null,
+        });
       }
     },
   });
@@ -268,18 +307,22 @@ export function CustomerNamesPanel({
   );
 
   if (isLoading)
-    return <p className="py-8 text-center text-sm text-muted-foreground">Loading names…</p>;
+    return (
+      <p className="py-8 text-center text-sm text-muted-foreground">
+        Loading names…
+      </p>
+    );
   if (error)
     return (
       <p className="py-8 text-center text-sm text-destructive">
-        {error instanceof Error ? error.message : 'Failed to load the names'}
+        {error instanceof Error ? error.message : "Failed to load the names"}
       </p>
     );
   if (!data) return null;
   if (!names.length)
     return (
       <p className="py-8 text-center text-sm text-muted-foreground">
-        {q ? 'No name matches.' : 'No names yet.'}
+        {q ? "No name matches." : "No names yet."}
       </p>
     );
 
@@ -303,7 +346,7 @@ export function CustomerNamesPanel({
     });
   const descDrag = (owner: string) => (d: NameDescription) =>
     start(
-      { kind: 'desc', key: d.key, description: d.description, owner },
+      { kind: "desc", key: d.key, description: d.description, owner },
       `“${d.description}”`,
     );
 
@@ -312,8 +355,9 @@ export function CustomerNamesPanel({
       {ghost}
       {canEdit && (
         <p className="border-b px-4 py-2 text-xs text-muted-foreground">
-          Drag a name (by its handle) onto another to merge them; open a name to set its group,
-          profile, split rules, custom fields and descriptions. QuickBooks follows.
+          Drag a name (by its handle) onto another to merge them; open a name to
+          set its group, profile, split rules, custom fields and descriptions.
+          QuickBooks follows.
         </p>
       )}
       <ul className="divide-y">
@@ -322,9 +366,14 @@ export function CustomerNamesPanel({
           const end = ends.get(key)!;
           const subs = subsOf.get(n.name.toLowerCase()) ?? [];
           const nameRules = rulesOf.get(n.name.toLowerCase());
-          const isOpen = open.has(key);
+          // step11 part 5: a name with sub-names is only a wrapper (the customer site's rule):
+          // its chevron folds its sub-names, and every setting is on them.
+          const wrapper = end.kind === "name" && end.wrapper;
+          const isOpen = wrapper ? !open.has(key) : open.has(key);
           const pick = pickLabel(data, pickValue(data, n.agencyIds, false));
-          const defaults = defaultsOf((a) => a.subNameId === null && a.name === n.name);
+          const defaults = defaultsOf(
+            (a) => a.subNameId === null && a.name === n.name,
+          );
           return (
             <li key={key}>
               <Line
@@ -336,20 +385,26 @@ export function CustomerNamesPanel({
                 hint={hintFor(key)}
                 handle={
                   canEdit && !refusalAsSource(end)
-                    ? start({ kind: 'end', end }, n.name)
+                    ? start({ kind: "end", end }, n.name)
                     : null
                 }
                 open={n.unclarified ? undefined : isOpen}
                 onToggle={() => toggle(key)}
-                chips={[
-                  subs.length ? `${subs.length} sub-names` : n.category,
-                  groupLabel(n.group),
-                  pick && `Split: ${pick}`,
-                  ...defaults,
-                  !subs.length && n.descriptions.length
-                    ? `${n.descriptions.length} description${n.descriptions.length === 1 ? '' : 's'}`
-                    : null,
-                ]}
+                chips={
+                  wrapper
+                    ? [
+                        `Group of ${subs.length} sub-name${subs.length === 1 ? "" : "s"} — settings are on each`,
+                      ]
+                    : [
+                        n.category,
+                        groupLabel(n.group),
+                        pick && `Split: ${pick}`,
+                        ...defaults,
+                        n.descriptions.length
+                          ? `${n.descriptions.length} description${n.descriptions.length === 1 ? "" : "s"}`
+                          : null,
+                      ]
+                }
                 extra={
                   nameRules && (
                     <RuleChips
@@ -365,12 +420,17 @@ export function CustomerNamesPanel({
                     <Button
                       size="icon-sm"
                       variant="ghost"
-                      title={subs.length ? 'Rename' : 'Rename or change its category'}
+                      title={
+                        wrapper ? "Rename" : "Rename or change its category"
+                      }
                       onClick={() =>
                         onEdit({
                           matchKey: n.name,
                           name: n.name,
-                          category: nameRules?.own?.category ?? null,
+                          category: wrapper
+                            ? null
+                            : (nameRules?.own?.category ?? null),
+                          renameOnly: wrapper,
                         })
                       }
                     >
@@ -379,22 +439,26 @@ export function CustomerNamesPanel({
                   ) : null
                 }
               />
-              {isOpen && (
+              {isOpen && !wrapper && (
                 <NameEditor
                   companyId={companyId}
-                  target={{ kind: 'name', name: n, wrapper: subs.length > 0 }}
+                  target={{ kind: "name", name: n }}
                   data={data}
+                  categories={categories}
                   canEdit={canEdit}
                   dragDescription={descDrag(n.name)}
                 />
               )}
-              {subs.length > 0 && (
+              {subs.length > 0 && (!wrapper || isOpen) && (
                 <ul className="border-t border-dashed bg-muted/30">
                   {subs.map((s) => {
                     const sKey = `s:${s.id}`;
                     const sEnd = ends.get(sKey)!;
                     const sOpen = open.has(sKey);
-                    const sPick = pickLabel(data, pickValue(data, s.agencyIds, !s.ownAgencies));
+                    const sPick = pickLabel(
+                      data,
+                      pickValue(data, s.agencyIds, !s.ownAgencies),
+                    );
                     const sDescs = data.names.subDescriptions[s.id] ?? [];
                     return (
                       <li key={sKey} className="pl-6">
@@ -405,7 +469,11 @@ export function CustomerNamesPanel({
                           total={s.total}
                           over={overKey === sKey}
                           hint={hintFor(sKey)}
-                          handle={canEdit ? start({ kind: 'end', end: sEnd }, s.name) : null}
+                          handle={
+                            canEdit
+                              ? start({ kind: "end", end: sEnd }, s.name)
+                              : null
+                          }
                           open={sOpen}
                           onToggle={() => toggle(sKey)}
                           chips={[
@@ -414,7 +482,7 @@ export function CustomerNamesPanel({
                             sPick && `Split: ${sPick}`,
                             ...defaultsOf((a) => a.subNameId === s.id),
                             sDescs.length
-                              ? `${sDescs.length} description${sDescs.length === 1 ? '' : 's'}`
+                              ? `${sDescs.length} description${sDescs.length === 1 ? "" : "s"}`
                               : null,
                           ]}
                         />
@@ -422,12 +490,14 @@ export function CustomerNamesPanel({
                           <NameEditor
                             companyId={companyId}
                             target={{
-                              kind: 'sub',
+                              kind: "sub",
                               sub: s,
                               descriptions: sDescs,
                               contains: data.names.subContains[s.id] ?? [],
+                              last: subs.length === 1,
                             }}
                             data={data}
+                            categories={categories}
                             canEdit={canEdit}
                             dragDescription={descDrag(s.name)}
                           />
@@ -442,21 +512,29 @@ export function CustomerNamesPanel({
         })}
       </ul>
 
-      <Dialog open={!!merging} onOpenChange={(o) => !o && !merge.isPending && setMerging(null)}>
+      <Dialog
+        open={!!merging}
+        onOpenChange={(o) => !o && !merge.isPending && setMerging(null)}
+      >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>
-              Merge {merging ? label(merging.from) : ''} into {merging ? label(merging.to) : ''}?
+              Merge {merging ? label(merging.from) : ""} into{" "}
+              {merging ? label(merging.to) : ""}?
             </DialogTitle>
             <DialogDescription>
-              {merging && mergeText(merging.from, merging.to).join(' ')}
+              {merging && mergeText(merging.from, merging.to).join(" ")}
             </DialogDescription>
           </DialogHeader>
           {merge.error instanceof Error && (
             <p className="text-sm text-destructive">{merge.error.message}</p>
           )}
           <DialogFooter>
-            <Button variant="outline" disabled={merge.isPending} onClick={() => setMerging(null)}>
+            <Button
+              variant="outline"
+              disabled={merge.isPending}
+              onClick={() => setMerging(null)}
+            >
               Cancel
             </Button>
             <Button
@@ -466,45 +544,57 @@ export function CustomerNamesPanel({
                 merge.mutate(bodyOf(merging.from, merging.to), {
                   onSuccess: () => {
                     setMerging(null);
-                    void qc.invalidateQueries({ queryKey: namesFullKey(companyId) });
+                    void qc.invalidateQueries({
+                      queryKey: namesFullKey(companyId),
+                    });
                   },
                 })
               }
             >
               {merge.isPending && <Loader2 className="size-4 animate-spin" />}
-              {merge.isPending ? 'Merging…' : 'Merge'}
+              {merge.isPending ? "Merging…" : "Merge"}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      <Dialog open={!!moving} onOpenChange={(o) => !o && !edit.isPending && setMoving(null)}>
+      <Dialog
+        open={!!moving}
+        onOpenChange={(o) => !o && !edit.isPending && setMoving(null)}
+      >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Move this description to {moving ? label(moving.to) : ''}?</DialogTitle>
+            <DialogTitle>
+              Move this description to {moving ? label(moving.to) : ""}?
+            </DialogTitle>
             <DialogDescription>
               {moving &&
                 `Every transaction with “${moving.description}” takes the name ${label(moving.to)}, now and on later statements and bank feeds. QuickBooks is updated on the next push.`}
             </DialogDescription>
           </DialogHeader>
           {moving?.conflict && (
-            <p className="text-sm text-amber-700">
-              {moving.conflict}
-            </p>
+            <p className="text-sm text-amber-700">{moving.conflict}</p>
           )}
           {edit.error instanceof Error && !moving?.conflict && (
             <p className="text-sm text-destructive">{edit.error.message}</p>
           )}
           <DialogFooter>
-            <Button variant="outline" disabled={edit.isPending} onClick={() => setMoving(null)}>
+            <Button
+              variant="outline"
+              disabled={edit.isPending}
+              onClick={() => setMoving(null)}
+            >
               Cancel
             </Button>
             <Button
               disabled={edit.isPending}
-              onClick={() => moving && moveDescription(moving.key, moving.to, !!moving.conflict)}
+              onClick={() =>
+                moving &&
+                moveDescription(moving.key, moving.to, !!moving.conflict)
+              }
             >
               {edit.isPending && <Loader2 className="size-4 animate-spin" />}
-              {moving?.conflict ? 'Take it away and move' : 'Move'}
+              {moving?.conflict ? "Take it away and move" : "Move"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -515,7 +605,7 @@ export function CustomerNamesPanel({
 
 /** A name that can never be dragged (the server refuses it as a source). */
 function refusalAsSource(e: End): boolean {
-  return e.kind === 'name' && e.unclarified;
+  return e.kind === "name" && e.unclarified;
 }
 
 /** The NAME rules of a name: its own one, and payees renamed to it. */
@@ -552,14 +642,18 @@ function RuleChips({
   return (
     <>
       {own?.category &&
-        chip(own, `rule: ${own.category}`, 'The customer’s rule puts this name in this category')}
+        chip(
+          own,
+          `rule: ${own.category}`,
+          "The customer’s rule puts this name in this category",
+        )}
       {from.map((r) =>
         chip(
           r,
           <>
             {r.matchKey} <ArrowRight className="inline size-3" />
           </>,
-          `“${r.matchKey}” is renamed to this name${r.category ? ` (${r.category})` : ''}`,
+          `“${r.matchKey}” is renamed to this name${r.category ? ` (${r.category})` : ""}`,
         ),
       )}
     </>
@@ -598,9 +692,9 @@ function Line({
     <div
       data-drop-key={dropKey}
       className={cn(
-        'flex min-w-0 items-start gap-2 px-4 py-2 text-sm transition-colors',
-        over && !hint && 'bg-teal-50 ring-1 ring-inset ring-teal-400',
-        over && hint && 'bg-muted',
+        "flex min-w-0 items-start gap-2 px-4 py-2 text-sm transition-colors",
+        over && !hint && "bg-teal-50 ring-1 ring-inset ring-teal-400",
+        over && hint && "bg-muted",
       )}
     >
       {handle ? (
@@ -622,7 +716,7 @@ function Line({
             type="button"
             onClick={onToggle}
             className="flex min-w-0 items-center gap-1 text-left font-medium"
-            title={open ? 'Close its settings' : 'Open its settings'}
+            title={open ? "Close its settings" : "Open its settings"}
           >
             {open ? (
               <ChevronDown className="size-3.5 shrink-0" />
@@ -652,7 +746,7 @@ function Line({
       <div className="flex shrink-0 flex-col items-end gap-0.5">
         <span className="tabular-nums">{money(total)}</span>
         <span className="text-xs tabular-nums text-muted-foreground">
-          {rows} row{rows === 1 ? '' : 's'}
+          {rows} row{rows === 1 ? "" : "s"}
         </span>
       </div>
       {actions !== undefined && <span className="w-8 shrink-0">{actions}</span>}

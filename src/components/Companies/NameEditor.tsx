@@ -1,14 +1,18 @@
-import { useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import { GripVertical, Loader2, Plus, X } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import {
+  useState,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from "react";
+import { GripVertical, Loader2, Plus, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select';
+} from "@/components/ui/select";
 import {
   NamesApiError,
   type FullName,
@@ -18,31 +22,36 @@ import {
   type NameField,
   type NameFieldKind,
   type NamesFull,
-} from '@/api/customerNames';
-import { useEditNames } from '@/hooks/useCustomerNamesFull';
-import { QBO_KIND_LABELS } from '@/lib/custom-columns';
-import { NONE, PARENT, pickValue } from '@/lib/name-picks';
-import { ColumnCell } from './BankCustomCell';
+} from "@/api/customerNames";
+import { useEditNames } from "@/hooks/useCustomerNamesFull";
+import { QBO_KIND_LABELS } from "@/lib/custom-columns";
+import { NONE, PARENT, pickValue } from "@/lib/name-picks";
+import { ColumnCell } from "./BankCustomCell";
 
-/** What the editor works on: a name, or a sub-name (with its own descriptions). */
+/**
+ * What the editor works on: a name with no sub-names, or a sub-name (with its own
+ * descriptions; `last` = its name's only sub-name, which may be removed). step11 part 5: a
+ * name WITH sub-names has no editor — like the customer site, its settings live on them.
+ */
 export type EditTarget =
-  | { kind: 'name'; name: FullName; wrapper: boolean }
+  | { kind: "name"; name: FullName }
   | {
-      kind: 'sub';
+      kind: "sub";
       sub: FullSubName;
       descriptions: NameDescription[];
       contains: NameContains[];
+      last: boolean;
     };
 
-const NEW_GROUP = '__new__';
+const NEW_GROUP = "__new__";
 
 const FIELD_KINDS: Record<NameFieldKind, string> = {
-  PHONE: 'Phone',
-  EMAIL: 'Email',
-  ADDRESS: 'Address',
-  WEBSITE: 'Website',
-  NOTE: 'Note',
-  TEXT: 'Other',
+  PHONE: "Phone",
+  EMAIL: "Email",
+  ADDRESS: "Address",
+  WEBSITE: "Website",
+  NOTE: "Note",
+  TEXT: "Other",
 };
 
 /**
@@ -57,27 +66,33 @@ export function NameEditor({
   companyId,
   target,
   data,
+  categories,
   canEdit,
   dragDescription,
 }: {
   companyId: number;
   target: EditTarget;
   data: NamesFull;
+  /** The book's categories (a sub-name's category picker). */
+  categories: string[];
   canEdit: boolean;
-  dragDescription: (d: NameDescription) => ((e: ReactPointerEvent) => void) | null;
+  dragDescription: (
+    d: NameDescription,
+  ) => ((e: ReactPointerEvent) => void) | null;
 }) {
   const edit = useEditNames(companyId);
-  const [retry, setRetry] = useState<{ path: string; body: Record<string, unknown> } | null>(
-    null,
-  );
-  const isSub = target.kind === 'sub';
+  const [retry, setRetry] = useState<{
+    path: string;
+    body: Record<string, unknown>;
+  } | null>(null);
+  const isSub = target.kind === "sub";
   const sub = isSub ? target.sub : null;
-  const name = target.kind === 'name' ? target.name : null;
-  const wrapper = target.kind === 'name' && target.wrapper;
+  const name = target.kind === "name" ? target.name : null;
   const label = sub ? sub.name : name!.name;
+  const [removing, setRemoving] = useState(false);
 
   const send = (
-    method: 'PUT' | 'POST' | 'PATCH' | 'DELETE',
+    method: "PUT" | "POST" | "PATCH" | "DELETE",
     path: string,
     body: Record<string, unknown>,
   ) => {
@@ -87,33 +102,35 @@ export function NameEditor({
       {
         onError: (err) => {
           // A description another name holds: staff decide to take it away.
-          if (err instanceof NamesApiError && err.status === 409 && method === 'PUT')
+          if (
+            err instanceof NamesApiError &&
+            err.status === 409 &&
+            method === "PUT"
+          )
             setRetry({ path, body });
         },
       },
     );
   };
   const settings = (body: Record<string, unknown>) =>
-    sub
-      ? send('PATCH', `/sub-names/${sub.id}/settings`, body)
-      : null;
+    sub ? send("PATCH", `/sub-names/${sub.id}/settings`, body) : null;
 
   // ── Group ──
   const groupValue = sub ? (sub.group ?? PARENT) : name!.group;
   const [newGroup, setNewGroup] = useState<string | null>(null);
   const groupItems = {
-    ...(sub ? { [PARENT]: 'Same as its name' } : {}),
+    ...(sub ? { [PARENT]: "Same as its name" } : {}),
     ...Object.fromEntries(data.names.groups.map((g) => [g.key, g.label])),
-    [NEW_GROUP]: 'New group…',
+    [NEW_GROUP]: "New group…",
   };
   const setGroup = (v: string | null) => {
     if (!v) return;
     if (v === NEW_GROUP) {
-      setNewGroup('');
+      setNewGroup("");
       return;
     }
     if (sub) settings({ group: v === PARENT ? null : v });
-    else send('PUT', '/names/group', { name: name!.name, group: v });
+    else send("PUT", "/names/group", { name: name!.name, group: v });
   };
 
   // ── Split rules ──
@@ -123,10 +140,12 @@ export function NameEditor({
     !!sub && !sub.ownAgencies,
   );
   const pickItems = {
-    ...(sub ? { [PARENT]: 'Same as its name' } : {}),
-    [NONE]: 'No split rules',
-    ...(pick === 'mixed' ? { mixed: 'Several (pick one)' } : {}),
-    ...Object.fromEntries(data.tax.groups.map((g) => [`g:${g.id}`, `Group: ${g.name}`])),
+    ...(sub ? { [PARENT]: "Same as its name" } : {}),
+    [NONE]: "No split rules",
+    ...(pick === "mixed" ? { mixed: "Several (pick one)" } : {}),
+    ...Object.fromEntries(
+      data.tax.groups.map((g) => [`g:${g.id}`, `Group: ${g.name}`]),
+    ),
     ...Object.fromEntries(
       data.tax.agencies
         .filter((a) => a.groupId === null)
@@ -134,19 +153,26 @@ export function NameEditor({
     ),
   };
   const setPick = (v: string | null) => {
-    if (!v || v === 'mixed') return;
+    if (!v || v === "mixed") return;
     let agencyIds: number[] | null = [];
     let alone = false;
     if (v === PARENT) agencyIds = null;
-    else if (v.startsWith('g:'))
-      agencyIds = data.tax.groups.find((g) => g.id === Number(v.slice(2)))?.agencyIds ?? [];
-    else if (v.startsWith('a:')) {
+    else if (v.startsWith("g:"))
+      agencyIds =
+        data.tax.groups.find((g) => g.id === Number(v.slice(2)))?.agencyIds ??
+        [];
+    else if (v.startsWith("a:")) {
       const a = data.tax.agencies.find((x) => x.id === Number(v.slice(2)));
       agencyIds = a ? [a.id] : [];
       alone = a?.groupId != null;
     }
     if (sub) settings({ agencyIds, alone });
-    else send('PUT', '/names/agencies', { name: name!.name, agencyIds: agencyIds ?? [], alone });
+    else
+      send("PUT", "/names/agencies", {
+        name: name!.name,
+        agencyIds: agencyIds ?? [],
+        alone,
+      });
   };
 
   // ── Profile ──
@@ -156,14 +182,18 @@ export function NameEditor({
   const saveFields = () => {
     const clean = shownFields.filter((f) => f.value.trim());
     if (sub) settings({ fields: clean });
-    else send('PUT', '/names/fields', { name: name!.name, fields: clean });
+    else send("PUT", "/names/fields", { name: name!.name, fields: clean });
     setFields(null);
   };
 
   // ── Descriptions ──
-  const descriptions = sub ? (target as { descriptions: NameDescription[] }).descriptions : name!.descriptions;
-  const contains = sub ? (target as { contains: NameContains[] }).contains : name!.followsContains;
-  const [addText, setAddText] = useState('');
+  const descriptions = sub
+    ? (target as { descriptions: NameDescription[] }).descriptions
+    : name!.descriptions;
+  const contains = sub
+    ? (target as { contains: NameContains[] }).contains
+    : name!.followsContains;
+  const [addText, setAddText] = useState("");
 
   const error = edit.error instanceof Error ? edit.error.message : null;
   const disabled = !canEdit || edit.isPending;
@@ -171,20 +201,52 @@ export function NameEditor({
   return (
     <div className="flex min-w-0 flex-col gap-4 border-t bg-muted/20 px-4 py-3 text-sm">
       {sub && canEdit && (
-        <Section title="Name">
-          <RenameField
-            key={sub.name}
-            value={sub.name}
-            disabled={disabled}
-            onSave={(v) => settings({ name: v })}
-          />
-        </Section>
+        <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+          <Section title="Name">
+            <RenameField
+              key={sub.name}
+              value={sub.name}
+              disabled={disabled}
+              onSave={(v) => settings({ name: v })}
+            />
+          </Section>
+          <Section title="Category — every row of it moves">
+            <Select
+              items={Object.fromEntries(
+                [...new Set([sub.category, ...categories])].map((c) => [c, c]),
+              )}
+              value={sub.category}
+              disabled={disabled}
+              onValueChange={(v) =>
+                v &&
+                v !== sub.category &&
+                send("PATCH", `/sub-names/${sub.id}`, { category: v })
+              }
+            >
+              <SelectTrigger size="sm" className="w-full min-w-0">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent className="max-h-72">
+                {[...new Set([sub.category, ...categories])].map((c) => (
+                  <SelectItem key={c} value={c}>
+                    {c}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Section>
+        </div>
       )}
 
       <div className="grid min-w-0 gap-4 sm:grid-cols-2">
         <Section title="Group">
           {newGroup === null ? (
-            <Select items={groupItems} value={groupValue} onValueChange={setGroup} disabled={disabled}>
+            <Select
+              items={groupItems}
+              value={groupValue}
+              onValueChange={setGroup}
+              disabled={disabled}
+            >
               <SelectTrigger size="sm" className="w-full min-w-0">
                 <SelectValue />
               </SelectTrigger>
@@ -203,7 +265,7 @@ export function NameEditor({
                 e.preventDefault();
                 const n = newGroup.trim();
                 if (!n) return;
-                send('POST', '/name-groups', { name: n });
+                send("POST", "/name-groups", { name: n });
                 setNewGroup(null);
               }}
             >
@@ -217,7 +279,12 @@ export function NameEditor({
               <Button size="sm" type="submit" disabled={!newGroup.trim()}>
                 Add
               </Button>
-              <Button size="sm" variant="ghost" type="button" onClick={() => setNewGroup(null)}>
+              <Button
+                size="sm"
+                variant="ghost"
+                type="button"
+                onClick={() => setNewGroup(null)}
+              >
                 Cancel
               </Button>
             </form>
@@ -230,72 +297,76 @@ export function NameEditor({
         </Section>
 
         <Section title="Split rules">
-          {wrapper ? (
-            <p className="text-xs text-muted-foreground">Set on each of its sub-names.</p>
-          ) : (
-            <Select items={pickItems} value={pick} onValueChange={setPick} disabled={disabled}>
-              <SelectTrigger size="sm" className="w-full min-w-0">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent className="max-h-72">
-                {Object.entries(pickItems).map(([k, v]) => (
-                  <SelectItem key={k} value={k} disabled={k === 'mixed'}>
-                    {v}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
+          <Select
+            items={pickItems}
+            value={pick}
+            onValueChange={setPick}
+            disabled={disabled}
+          >
+            <SelectTrigger size="sm" className="w-full min-w-0">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent className="max-h-72">
+              {Object.entries(pickItems).map(([k, v]) => (
+                <SelectItem key={k} value={k} disabled={k === "mixed"}>
+                  {v}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </Section>
       </div>
 
       {data.columns.length > 0 && (
         <Section title="Custom fields — this name's default (fills its empty cells)">
-          {wrapper ? (
-            <p className="text-xs text-muted-foreground">Set on each of its sub-names.</p>
-          ) : (
-            <div className="grid min-w-0 gap-2 sm:grid-cols-2">
-              {data.columns.map((c) => {
-                const a = data.nameAnswers.find(
-                  (x) =>
-                    x.columnId === c.id &&
-                    (sub ? x.subNameId === sub.id : x.subNameId === null && x.name === name!.name),
-                );
-                return (
-                  <label key={c.id} className="flex min-w-0 flex-col gap-1">
-                    <span className="truncate text-xs text-muted-foreground">
-                      {c.name}
-                      {c.qbo && (
-                        <span className="ml-1 text-[#2CA01C]" title={QBO_KIND_LABELS[c.qbo]}>
-                          · QuickBooks
-                        </span>
-                      )}
-                    </span>
-                    <ColumnCell
-                      column={c}
-                      cell={a}
-                      canEdit={canEdit}
-                      serverError={null}
-                      onSave={(v) =>
-                        send('PUT', `/custom-columns/${c.id}/names`, {
-                          ...(sub ? { subNameId: sub.id } : { name: name!.name }),
-                          value: v.value,
-                          dropDownId: v.dropDownId,
-                        })
-                      }
-                    />
-                  </label>
-                );
-              })}
-            </div>
-          )}
+          <div className="grid min-w-0 gap-2 sm:grid-cols-2">
+            {data.columns.map((c) => {
+              const a = data.nameAnswers.find(
+                (x) =>
+                  x.columnId === c.id &&
+                  (sub
+                    ? x.subNameId === sub.id
+                    : x.subNameId === null && x.name === name!.name),
+              );
+              return (
+                <label key={c.id} className="flex min-w-0 flex-col gap-1">
+                  <span className="truncate text-xs text-muted-foreground">
+                    {c.name}
+                    {c.qbo && (
+                      <span
+                        className="ml-1 text-[#2CA01C]"
+                        title={QBO_KIND_LABELS[c.qbo]}
+                      >
+                        · QuickBooks
+                      </span>
+                    )}
+                  </span>
+                  <ColumnCell
+                    column={c}
+                    cell={a}
+                    canEdit={canEdit}
+                    serverError={null}
+                    onSave={(v) =>
+                      send("PUT", `/custom-columns/${c.id}/names`, {
+                        ...(sub ? { subNameId: sub.id } : { name: name!.name }),
+                        value: v.value,
+                        dropDownId: v.dropDownId,
+                      })
+                    }
+                  />
+                </label>
+              );
+            })}
+          </div>
         </Section>
       )}
 
       <Section title="Profile">
         <div className="flex min-w-0 flex-col gap-2">
           {shownFields.length === 0 && (
-            <p className="text-xs text-muted-foreground">No phone, email or address yet.</p>
+            <p className="text-xs text-muted-foreground">
+              No phone, email or address yet.
+            </p>
           )}
           {shownFields.map((f, i) => (
             <div key={i} className="flex min-w-0 flex-wrap items-center gap-2">
@@ -306,7 +377,9 @@ export function NameEditor({
                 onValueChange={(v) =>
                   setFields(
                     shownFields.map((x, j) =>
-                      j === i ? { ...x, kind: (v ?? 'TEXT') as NameFieldKind } : x,
+                      j === i
+                        ? { ...x, kind: (v ?? "TEXT") as NameFieldKind }
+                        : x,
                     ),
                   )
                 }
@@ -329,7 +402,9 @@ export function NameEditor({
                 placeholder={FIELD_KINDS[f.kind]}
                 onChange={(e) =>
                   setFields(
-                    shownFields.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)),
+                    shownFields.map((x, j) =>
+                      j === i ? { ...x, value: e.target.value } : x,
+                    ),
                   )
                 }
               />
@@ -338,7 +413,9 @@ export function NameEditor({
                   size="icon-sm"
                   variant="ghost"
                   title="Remove"
-                  onClick={() => setFields(shownFields.filter((_, j) => j !== i))}
+                  onClick={() =>
+                    setFields(shownFields.filter((_, j) => j !== i))
+                  }
                 >
                   <X size={14} />
                 </Button>
@@ -351,17 +428,28 @@ export function NameEditor({
                 size="sm"
                 variant="outline"
                 onClick={() =>
-                  setFields([...shownFields, { kind: 'PHONE', label: '', value: '' }])
+                  setFields([
+                    ...shownFields,
+                    { kind: "PHONE", label: "", value: "" },
+                  ])
                 }
               >
                 <Plus size={14} /> Add
               </Button>
               {fields !== null && (
                 <>
-                  <Button size="sm" disabled={edit.isPending} onClick={saveFields}>
+                  <Button
+                    size="sm"
+                    disabled={edit.isPending}
+                    onClick={saveFields}
+                  >
                     Save profile
                   </Button>
-                  <Button size="sm" variant="ghost" onClick={() => setFields(null)}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setFields(null)}
+                  >
                     Cancel
                   </Button>
                 </>
@@ -372,82 +460,53 @@ export function NameEditor({
       </Section>
 
       <Section title="Descriptions it follows">
-        {wrapper ? (
-          <p className="text-xs text-muted-foreground">
-            Its descriptions sit under its sub-names.
-          </p>
-        ) : (
-          <div className="flex min-w-0 flex-col gap-1">
-            {descriptions.length === 0 && contains.length === 0 && (
-              <p className="text-xs text-muted-foreground">No descriptions yet.</p>
-            )}
-            {descriptions.map((d) => {
-              const handle = canEdit ? dragDescription(d) : null;
-              return (
-                <div key={d.key} className="flex min-w-0 items-start gap-2 rounded px-1 py-0.5 hover:bg-background">
-                  {handle ? (
-                    <span
-                      onPointerDown={handle}
-                      title="Drag onto another name to move it there"
-                      className="mt-0.5 shrink-0 cursor-grab touch-none text-muted-foreground"
-                    >
-                      <GripVertical className="size-3.5" />
-                    </span>
-                  ) : (
-                    <span className="size-3.5 shrink-0" />
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <div className="break-words text-xs" title={d.description}>
-                      {d.description}
-                    </div>
-                    <div className="text-[11px] text-muted-foreground">
-                      {d.category} · {d.rows} row{d.rows === 1 ? '' : 's'} ·{' '}
-                      {d.rule
-                        ? d.rule.matchType === 'CONTAINS'
-                          ? `contains “${d.rule.text}”`
-                          : 'saved rule'
-                        : 'read by the AI'}
-                    </div>
-                  </div>
-                  {canEdit && d.rule?.matchType === 'DESCRIPTION' && (
-                    <Button
-                      size="icon-sm"
-                      variant="ghost"
-                      title="Remove this rule (the rows go back to what the AI read)"
-                      disabled={edit.isPending}
-                      onClick={() =>
-                        send('DELETE', '/names/description-rule', {
-                          matchType: 'DESCRIPTION',
-                          matchKey: d.rule!.matchKey,
-                        })
-                      }
-                    >
-                      <X size={14} />
-                    </Button>
-                  )}
-                </div>
-              );
-            })}
-            {contains.map((c) => (
-              <div key={c.key} className="flex min-w-0 items-start gap-2 rounded px-1 py-0.5">
-                <span className="size-3.5 shrink-0" />
-                <div className="min-w-0 flex-1 text-xs">
-                  Description contains “{c.text}”
-                  <span className="text-[11px] text-muted-foreground">
-                    {' '}
-                    · {c.rows} row{c.rows === 1 ? '' : 's'}
+        <div className="flex min-w-0 flex-col gap-1">
+          {descriptions.length === 0 && contains.length === 0 && (
+            <p className="text-xs text-muted-foreground">
+              No descriptions yet.
+            </p>
+          )}
+          {descriptions.map((d) => {
+            const handle = canEdit ? dragDescription(d) : null;
+            return (
+              <div
+                key={d.key}
+                className="flex min-w-0 items-start gap-2 rounded px-1 py-0.5 hover:bg-background"
+              >
+                {handle ? (
+                  <span
+                    onPointerDown={handle}
+                    title="Drag onto another name to move it there"
+                    className="mt-0.5 shrink-0 cursor-grab touch-none text-muted-foreground"
+                  >
+                    <GripVertical className="size-3.5" />
                   </span>
+                ) : (
+                  <span className="size-3.5 shrink-0" />
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="break-words text-xs" title={d.description}>
+                    {d.description}
+                  </div>
+                  <div className="text-[11px] text-muted-foreground">
+                    {d.category} · {d.rows} row{d.rows === 1 ? "" : "s"} ·{" "}
+                    {d.rule
+                      ? d.rule.matchType === "CONTAINS"
+                        ? `contains “${d.rule.text}”`
+                        : "saved rule"
+                      : "read by the AI"}
+                  </div>
                 </div>
-                {canEdit && (
+                {canEdit && d.rule?.matchType === "DESCRIPTION" && (
                   <Button
                     size="icon-sm"
                     variant="ghost"
-                    title="Remove this rule"
+                    title="Remove this rule (the rows go back to what the AI read)"
                     disabled={edit.isPending}
                     onClick={() =>
-                      send('DELETE', '/names/description-rule', {
-                        matchType: 'CONTAINS',
-                        matchKey: c.key,
+                      send("DELETE", "/names/description-rule", {
+                        matchType: "DESCRIPTION",
+                        matchKey: d.rule!.matchKey,
                       })
                     }
                   >
@@ -455,47 +514,122 @@ export function NameEditor({
                   </Button>
                 )}
               </div>
-            ))}
-            {canEdit && !sub && (
-              <form
-                className="mt-1 flex min-w-0 gap-2"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const text = addText.trim();
-                  if (text.length < 3) return;
-                  send('PUT', '/names/description-rule', {
-                    matchType: 'CONTAINS',
-                    matchKey: text,
-                    name: label,
-                    category: null,
-                  });
-                  setAddText('');
-                }}
-              >
-                <Input
-                  className="h-8 min-w-0 flex-1"
-                  placeholder="Every description containing… (3+ characters)"
-                  value={addText}
-                  onChange={(e) => setAddText(e.target.value)}
-                />
-                <Button size="sm" type="submit" disabled={addText.trim().length < 3 || edit.isPending}>
-                  Add
+            );
+          })}
+          {contains.map((c) => (
+            <div
+              key={c.key}
+              className="flex min-w-0 items-start gap-2 rounded px-1 py-0.5"
+            >
+              <span className="size-3.5 shrink-0" />
+              <div className="min-w-0 flex-1 text-xs">
+                Description contains “{c.text}”
+                <span className="text-[11px] text-muted-foreground">
+                  {" "}
+                  · {c.rows} row{c.rows === 1 ? "" : "s"}
+                </span>
+              </div>
+              {canEdit && (
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  title="Remove this rule"
+                  disabled={edit.isPending}
+                  onClick={() =>
+                    send("DELETE", "/names/description-rule", {
+                      matchType: "CONTAINS",
+                      matchKey: c.key,
+                    })
+                  }
+                >
+                  <X size={14} />
                 </Button>
-              </form>
-            )}
-          </div>
-        )}
+              )}
+            </div>
+          ))}
+          {canEdit && !sub && (
+            <form
+              className="mt-1 flex min-w-0 gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const text = addText.trim();
+                if (text.length < 3) return;
+                send("PUT", "/names/description-rule", {
+                  matchType: "CONTAINS",
+                  matchKey: text,
+                  name: label,
+                  category: null,
+                });
+                setAddText("");
+              }}
+            >
+              <Input
+                className="h-8 min-w-0 flex-1"
+                placeholder="Every description containing… (3+ characters)"
+                value={addText}
+                onChange={(e) => setAddText(e.target.value)}
+              />
+              <Button
+                size="sm"
+                type="submit"
+                disabled={addText.trim().length < 3 || edit.isPending}
+              >
+                Add
+              </Button>
+            </form>
+          )}
+        </div>
       </Section>
+
+      {sub && canEdit && target.kind === "sub" && target.last && (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          {removing ? (
+            <>
+              <span>
+                Remove {sub.name}? Its rows go back to {sub.parent} and its
+                category.
+              </span>
+              <Button
+                size="sm"
+                variant="destructive"
+                disabled={edit.isPending}
+                onClick={() => send("DELETE", `/sub-names/${sub.id}`, {})}
+              >
+                Remove
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => setRemoving(false)}
+              >
+                Cancel
+              </Button>
+            </>
+          ) : (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setRemoving(true)}
+            >
+              <X size={14} /> Remove this sub-name
+            </Button>
+          )}
+        </div>
+      )}
 
       {(error || edit.isPending) && (
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          {edit.isPending && <Loader2 className="size-3.5 animate-spin text-muted-foreground" />}
+          {edit.isPending && (
+            <Loader2 className="size-3.5 animate-spin text-muted-foreground" />
+          )}
           {error && <span className="text-destructive">{error}</span>}
           {retry && (
             <Button
               size="sm"
               variant="outline"
-              onClick={() => send('PUT', retry.path, { ...retry.body, replace: true })}
+              onClick={() =>
+                send("PUT", retry.path, { ...retry.body, replace: true })
+              }
             >
               Take it away from the other name
             </Button>
@@ -541,7 +675,11 @@ function RenameField({
         disabled={disabled}
         onChange={(e) => setDraft(e.target.value)}
       />
-      <Button size="sm" type="submit" disabled={disabled || !draft.trim() || draft.trim() === value}>
+      <Button
+        size="sm"
+        type="submit"
+        disabled={disabled || !draft.trim() || draft.trim() === value}
+      >
         Rename
       </Button>
     </form>
