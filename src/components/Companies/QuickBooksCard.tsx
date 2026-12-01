@@ -18,6 +18,7 @@ import {
   useSetUpdateQuickBooks,
 } from '@/hooks/useQuickBooks';
 import { QboImportDialog } from './QboImportDialog';
+import { QboPullButton } from './QboPullButton';
 
 /**
  * step2.md (2026-11-04): the company's QuickBooks Online file. An ADMIN connects it once
@@ -137,6 +138,9 @@ export function QuickBooksCard({
               <Badge variant="outline">{s.updateQuickbooks ? 'On' : 'Off'}</Badge>
             )}
           </div>
+        )}
+        {s?.connected && !s.needsReconnect && canConnect && (
+          <QboPullButton companyId={companyId} />
         )}
         {setUpdate.isError && (
           <p className="text-xs text-destructive">{(setUpdate.error as Error).message}</p>

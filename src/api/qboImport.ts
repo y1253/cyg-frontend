@@ -134,3 +134,43 @@ export async function updateQboImportSettings(
   if (!res.ok) throw new Error('Could not save the QuickBooks import setting');
   return res.json() as Promise<QboImportSettings>;
 }
+
+/** step11 part 8 (2026-11-30): "Sync from QuickBooks" — the server's `PullStatus`. */
+export interface QboPullStatus {
+  running: boolean;
+  since?: string | null;
+  note?: string;
+  startedAt?: string;
+  finishedAt?: string | null;
+  result: {
+    transactions: number;
+    created: number;
+    updated: number;
+    linked: number;
+    unchanged: number;
+    deleted: number;
+    grouped: number;
+    merged: number;
+    errors: string[];
+  } | null;
+  error?: string | null;
+}
+
+async function pullCall(token: string, companyId: number, method: 'GET' | 'POST') {
+  const res = await fetchWithAuth(token, `/api/quickbooks-import/companies/${companyId}/pull`, {
+    method,
+  });
+  const body = (await res.json().catch(() => ({}))) as QboPullStatus & {
+    message?: string | string[];
+  };
+  if (!res.ok) {
+    const msg = Array.isArray(body.message) ? body.message.join(', ') : body.message;
+    throw new Error(msg || 'The QuickBooks sync failed');
+  }
+  return body;
+}
+
+export const fetchQboPull = (token: string, companyId: number) =>
+  pullCall(token, companyId, 'GET');
+export const startQboPull = (token: string, companyId: number) =>
+  pullCall(token, companyId, 'POST');

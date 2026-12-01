@@ -41,6 +41,7 @@ import {
   useEditBankTransaction,
 } from '@/hooks/useBankTransactions';
 import { cn } from '@/lib/utils';
+import { QboPullButton } from './QboPullButton';
 
 const TYPE_LABELS: Record<string, string> = {
   INCOME: 'Income',
@@ -226,6 +227,9 @@ export function BankTransactionsSection({
           />
         </div>
         {txns.isFetching && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
+        <div className="ml-auto">
+          <QboPullButton companyId={companyId} />
+        </div>
       </div>
 
       {txns.isLoading ? (

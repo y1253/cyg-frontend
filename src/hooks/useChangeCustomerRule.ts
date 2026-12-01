@@ -57,6 +57,7 @@ export function useChangeCustomerRule(companyId: number) {
       qc.setQueryData(['customer-rules', companyId], view);
       // A rename / new category moves the name in the Names list and the Bank tab too.
       void qc.invalidateQueries({ queryKey: ['customer-names', companyId] });
+      void qc.invalidateQueries({ queryKey: ['customer-names-full', companyId] });
       void qc.invalidateQueries({ queryKey: ['bank-transactions', companyId] });
     },
   });

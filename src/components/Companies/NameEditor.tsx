@@ -23,6 +23,7 @@ import {
   type NameFieldKind,
   type NamesFull,
 } from "@/api/customerNames";
+import { useChangeCustomerRule } from "@/hooks/useChangeCustomerRule";
 import { useEditNames } from "@/hooks/useCustomerNamesFull";
 import { QBO_KIND_LABELS } from "@/lib/custom-columns";
 import { NONE, PARENT, pickValue } from "@/lib/name-picks";
@@ -81,6 +82,9 @@ export function NameEditor({
   ) => ((e: ReactPointerEvent) => void) | null;
 }) {
   const edit = useEditNames(companyId);
+  // step11 part 8: a name with no sub-names renames / changes category here too — a NAME rule
+  // keyed by the name (every row moves; the customer API updates QuickBooks).
+  const rule = useChangeCustomerRule(companyId);
   const [retry, setRetry] = useState<{
     path: string;
     body: Record<string, unknown>;
@@ -197,8 +201,21 @@ export function NameEditor({
     : name!.followsContains;
   const [addText, setAddText] = useState("");
 
-  const error = edit.error instanceof Error ? edit.error.message : null;
-  const disabled = !canEdit || edit.isPending;
+  const error =
+    edit.error instanceof Error
+      ? edit.error.message
+      : rule.error instanceof Error
+        ? rule.error.message
+        : null;
+  const disabled = !canEdit || edit.isPending || rule.isPending;
+  const saveNameRule = (next: { name: string; category: string | null }) =>
+    rule.mutate({
+      action: "save-name",
+      matchType: "NAME",
+      matchKey: name!.name,
+      name: next.name,
+      category: next.category,
+    });
 
   return (
     <div className="flex min-w-0 flex-col gap-4 border-t bg-muted/20 px-4 py-3 text-sm">
@@ -230,6 +247,48 @@ export function NameEditor({
               </SelectTrigger>
               <SelectContent className="max-h-72">
                 {[...new Set([sub.category, ...categories])].map((c) => (
+                  <SelectItem key={c} value={c}>
+                    {c}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Section>
+        </div>
+      )}
+
+      {name && canEdit && (
+        <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+          <Section title="Name">
+            <RenameField
+              key={name.name}
+              value={name.name}
+              disabled={disabled}
+              onSave={(v) =>
+                v.trim() &&
+                v.trim() !== name.name &&
+                saveNameRule({ name: v.trim(), category: null })
+              }
+            />
+          </Section>
+          <Section title="Category — every row of it moves">
+            <Select
+              items={Object.fromEntries(
+                [...new Set([name.category, ...categories])].map((c) => [c, c]),
+              )}
+              value={name.category}
+              disabled={disabled}
+              onValueChange={(v) =>
+                v &&
+                v !== name.category &&
+                saveNameRule({ name: name.name, category: v })
+              }
+            >
+              <SelectTrigger size="sm" className="w-full min-w-0">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent className="max-h-72">
+                {[...new Set([name.category, ...categories])].map((c) => (
                   <SelectItem key={c} value={c}>
                     {c}
                   </SelectItem>
