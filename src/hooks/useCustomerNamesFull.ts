@@ -25,8 +25,9 @@ export function useEditNames(companyId: number) {
       path: string;
       body: object;
     }) => editNames(token!, companyId, v.method, v.path, v.body),
-    onSuccess: (view) => {
-      if (view) qc.setQueryData(namesFullKey(companyId), view);
+    // 2026-12-01: the list is paged (`useNamesPages`, under this prefix) — refetch the loaded pages.
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: namesFullKey(companyId) });
       void qc.invalidateQueries({ queryKey: ['customer-names', companyId] });
       void qc.invalidateQueries({ queryKey: ['customer-rules', companyId] });
       void qc.invalidateQueries({ queryKey: ['bank-transactions', companyId] });

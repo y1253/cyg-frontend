@@ -55,6 +55,8 @@ export function useChangeCustomerRule(companyId: number) {
     },
     onSuccess: (view) => {
       qc.setQueryData(['customer-rules', companyId], view);
+      // 2026-12-01: the Receipt items are paged (`useItemsPages`).
+      void qc.invalidateQueries({ queryKey: ['customer-rules', companyId, 'items-page'] });
       // A rename / new category moves the name in the Names list and the Bank tab too.
       void qc.invalidateQueries({ queryKey: ['customer-names', companyId] });
       void qc.invalidateQueries({ queryKey: ['customer-names-full', companyId] });

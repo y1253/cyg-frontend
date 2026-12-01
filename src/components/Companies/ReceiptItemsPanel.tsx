@@ -12,6 +12,8 @@ import {
 } from '@/components/ui/dialog';
 import type { CustomerItemRule, CustomerProduct } from '@/api/customerRules';
 import { useChangeCustomerRule } from '@/hooks/useChangeCustomerRule';
+import type { useItemsPages } from '@/hooks/useCustomerRulesPages';
+import { useInfiniteSentinel } from '@/hooks/useInfiniteSentinel';
 import { usePointerDrag } from '@/lib/pointer-drag';
 import { cn } from '@/lib/utils';
 
@@ -27,20 +29,22 @@ const keyOf = (s: string) => s.trim().toLowerCase();
  * API's `mergeItems`). The pencil sets an item's category (a rule); the chips show its rule and
  * the items merged into it (× removes that rule). Rules with no receipt lines are listed after.
  * Stacked rows — never wider than the card.
+ * 2026-12-01: the items come one page at a time from the customer API (`useItemsPages`,
+ * searched there); the next page loads as the last row nears the screen.
  */
 export function ReceiptItemsPanel({
   companyId,
   canEdit,
-  search,
-  products,
+  pages,
+  searching,
   rules,
   onEdit,
   onRemove,
 }: {
   companyId: number;
   canEdit: boolean;
-  search: string;
-  products: CustomerProduct[];
+  pages: ReturnType<typeof useItemsPages>;
+  searching: boolean;
   rules: CustomerItemRule[];
   onEdit: (itemKey: string, category: string) => void;
   onRemove: (rule: CustomerItemRule) => void;
@@ -50,14 +54,13 @@ export function ReceiptItemsPanel({
     null,
   );
 
-  const q = search.trim().toLowerCase();
-  const shown = useMemo(
-    () =>
-      products.filter(
-        (p) => !q || p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q),
-      ),
-    [products, q],
+  const products = useMemo(
+    () => (pages.data?.pages ?? []).flatMap((p) => p?.products ?? []),
+    [pages.data],
   );
+  // Searched on the server (name or category).
+  const shown = products;
+  const setSentinel = useInfiniteSentinel<HTMLLIElement>(pages);
   const ruleOf = useMemo(() => new Map(rules.map((r) => [r.itemKey, r])), [rules]);
   // Items merged into a product (their rule renames them to it).
   const mergedInto = useMemo(() => {
@@ -69,13 +72,8 @@ export function ReceiptItemsPanel({
     }
     return map;
   }, [rules]);
-  // Rules of items with no receipt lines that are not merges either.
-  const orphans = useMemo(() => {
-    const known = new Set(products.map((p) => p.itemKey));
-    return rules.filter(
-      (r) => !r.name && !known.has(r.itemKey) && (!q || r.itemKey.includes(q)),
-    );
-  }, [products, rules, q]);
+  // Rules of items with no receipt lines that are not merges either (worked out on the server).
+  const orphans = pages.data?.pages[0]?.orphanItemRules ?? [];
 
   // Pointer-based (`usePointerDrag`): the native HTML5 drag never worked on this tab.
   const byKey = new Map(products.map((p) => [`i:${p.itemKey}`, p]));
@@ -91,10 +89,20 @@ export function ReceiptItemsPanel({
     },
   });
 
+  if (pages.isLoading)
+    return (
+      <p className="py-10 text-center text-sm text-muted-foreground">Loading receipt items…</p>
+    );
+  if (pages.error)
+    return (
+      <p className="py-10 text-center text-sm text-destructive">
+        {pages.error instanceof Error ? pages.error.message : 'Failed to load the receipt items'}
+      </p>
+    );
   if (!shown.length && !orphans.length)
     return (
       <p className="py-10 text-center text-sm text-muted-foreground">
-        {q ? 'No item matches.' : 'No receipt items yet.'}
+        {searching ? 'No item matches.' : 'No receipt items yet.'}
       </p>
     );
 
@@ -179,6 +187,11 @@ export function ReceiptItemsPanel({
             </li>
           );
         })}
+        {pages.hasNextPage && (
+          <li ref={setSentinel} className="px-4 py-3 text-center text-xs text-muted-foreground">
+            {pages.isFetchingNextPage ? 'Loading more items…' : ' '}
+          </li>
+        )}
       </ul>
 
       {orphans.length > 0 && (

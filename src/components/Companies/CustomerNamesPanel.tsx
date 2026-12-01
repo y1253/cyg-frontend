@@ -24,11 +24,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useMergeCustomerNames } from "@/hooks/useCustomerNames";
-import {
-  namesFullKey,
-  useCustomerNamesFull,
-  useEditNames,
-} from "@/hooks/useCustomerNamesFull";
+import { namesFullKey, useEditNames } from "@/hooks/useCustomerNamesFull";
+import type { useNamesPages } from "@/hooks/useCustomerRulesPages";
+import { useInfiniteSentinel } from "@/hooks/useInfiniteSentinel";
+import { mergeNamesPages } from "@/lib/names-pages";
 import type { CustomerNameRule, MergeNamesBody } from "@/api/customerRules";
 import {
   NamesApiError,
@@ -150,11 +149,15 @@ type DragItem =
  * `NameEditor` (group, profile, split rules, custom-field defaults, descriptions), and the
  * drag is pointer-based (`usePointerDrag`) — the native HTML5 drag never started for the
  * user. A description dragged onto another name moves to it.
+ * 2026-12-01 (user: "search bar and infinite scrolling server side"): the list comes one page
+ * at a time from the customer API (`useNamesPages`, searched there) and the next page loads
+ * as the last row nears the screen.
  */
 export function CustomerNamesPanel({
   companyId,
   canEdit,
-  search,
+  pages,
+  searching,
   rules,
   categories,
   onEdit,
@@ -162,13 +165,20 @@ export function CustomerNamesPanel({
 }: {
   companyId: number;
   canEdit: boolean;
-  search: string;
+  /** The loaded pages (the section holds the query — its count and orphan rules read page 0). */
+  pages: ReturnType<typeof useNamesPages>;
+  searching: boolean;
   rules: CustomerNameRule[];
   categories: string[];
   onEdit: (e: NameEdit) => void;
   onRemoveRule: (r: CustomerNameRule) => void;
 }) {
-  const { data, isLoading, error } = useCustomerNamesFull(companyId);
+  const { isLoading, error } = pages;
+  const data = useMemo(
+    () => mergeNamesPages(pages.data?.pages ?? []),
+    [pages.data],
+  );
+  const setSentinel = useInfiniteSentinel<HTMLLIElement>(pages);
   const merge = useMergeCustomerNames(companyId);
   const edit = useEditNames(companyId);
   const qc = useQueryClient();
@@ -290,21 +300,8 @@ export function CustomerNamesPanel({
     },
   });
 
-  const q = search.trim().toLowerCase();
-  const names = useMemo(
-    () =>
-      (data?.names.names ?? []).filter(
-        (n) =>
-          !q ||
-          n.name.toLowerCase().includes(q) ||
-          n.category.toLowerCase().includes(q) ||
-          n.descriptions.some((d) => d.description.toLowerCase().includes(q)) ||
-          (subsOf.get(n.name.toLowerCase()) ?? []).some((s) =>
-            s.name.toLowerCase().includes(q),
-          ),
-      ),
-    [data, q, subsOf],
-  );
+  // Searched on the server (names, categories, descriptions, sub-names).
+  const names = data?.names.names ?? [];
 
   if (isLoading)
     return (
@@ -322,7 +319,7 @@ export function CustomerNamesPanel({
   if (!names.length)
     return (
       <p className="py-8 text-center text-sm text-muted-foreground">
-        {q ? "No name matches." : "No names yet."}
+        {searching ? "No name matches." : "No names yet."}
       </p>
     );
 
@@ -510,6 +507,14 @@ export function CustomerNamesPanel({
             </li>
           );
         })}
+        {pages.hasNextPage && (
+          <li
+            ref={setSentinel}
+            className="px-4 py-3 text-center text-xs text-muted-foreground"
+          >
+            {pages.isFetchingNextPage ? "Loading more names…" : " "}
+          </li>
+        )}
       </ul>
 
       <Dialog

@@ -143,6 +143,48 @@ export function fetchNamesFull(token: string, companyId: number) {
   return call(token, `${base(companyId)}/names-full`, {}, 'Failed to load the names');
 }
 
+/**
+ * 2026-12-01: one page of the Rules tab's Names list, searched and paged on the customer API
+ * (`GET …/customer-rules/names-page?offset&limit&q`). Page 0 also carries `head` (groups,
+ * Unclarified) and `staffHead` (what the name editor needs around the list).
+ */
+export interface NamesPage {
+  names: FullName[];
+  nextOffset: number | null;
+  total: number;
+  subNames: FullSubName[];
+  subDescriptions: Record<number, NameDescription[]>;
+  subContains: Record<number, NameContains[]>;
+  head?: { groups: NameGroup[]; unclarified: FullName | null };
+  staffHead?: {
+    tax: NamesFull['tax'];
+    columns: BankColumn[];
+    nameAnswers: NameAnswer[];
+    count: number;
+    orphanRuleIds: number[];
+  };
+}
+
+/** Null = the company has no cygfinance.com customer. */
+export async function fetchNamesPage(
+  token: string,
+  companyId: number,
+  q: string,
+  offset: number,
+): Promise<NamesPage | null> {
+  const qs = new URLSearchParams({ offset: String(offset), limit: '40' });
+  if (q) qs.set('q', q);
+  const res = await fetchWithAuth(token, `${base(companyId)}/names-page?${qs}`);
+  const body = (await res.json().catch(() => null)) as
+    | (NamesPage & { message?: string | string[] })
+    | null;
+  if (!res.ok) {
+    const msg = Array.isArray(body?.message) ? body.message.join(', ') : body?.message;
+    throw new NamesApiError(msg || 'Failed to load the names', res.status);
+  }
+  return body;
+}
+
 /** One name-editor change; the answer is the fresh view. */
 export function editNames(
   token: string,

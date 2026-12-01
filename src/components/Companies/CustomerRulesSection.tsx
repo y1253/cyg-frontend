@@ -34,7 +34,8 @@ import type {
   CustomerNameRule,
 } from "@/api/customerRules";
 import { cn } from "@/lib/utils";
-import { useCustomerNames } from "@/hooks/useCustomerNames";
+import { useDebounced } from "@/hooks/useDebounced";
+import { useItemsPages, useNamesPages } from "@/hooks/useCustomerRulesPages";
 import { CustomerNamesPanel } from "./CustomerNamesPanel";
 import { ReceiptItemsPanel } from "./ReceiptItemsPanel";
 
@@ -112,29 +113,28 @@ export function CustomerRulesSection({
 }) {
   const { data, isLoading, error } = useCustomerRules(companyId);
   const [section, setSection] = useState<Section>("list");
-  const { data: nameList } = useCustomerNames(
-    companyId,
-    !!data && !data.noCustomer,
-  );
   const [search, setSearch] = useState("");
+  // 2026-12-01: both lists are searched and paged on the customer API.
+  const q = useDebounced(search.trim(), 300);
+  const hasCustomer = !!data && !data.noCustomer;
+  const namePages = useNamesPages(companyId, q, hasCustomer);
+  const itemPages = useItemsPages(companyId, q, hasCustomer);
+  const nameHead = namePages.data?.pages[0]?.staffHead;
   const [draft, setDraft] = useState<Draft | null>(null);
   const [removing, setRemoving] = useState<Removing | null>(null);
   const change = useChangeCustomerRule(companyId);
 
-  const q = search.trim().toLowerCase();
-  // NAME rules for names the list does not show (no transactions yet) — listed under it.
+  // NAME rules for names the book does not have (no transactions yet) — listed under it.
   const orphanRules = useMemo(() => {
-    const shown = new Set((nameList ?? []).map((n) => n.name.toLowerCase()));
+    const ids = new Set(nameHead?.orphanRuleIds ?? []);
+    const lq = q.toLowerCase();
     return (data?.names ?? []).filter(
-      (r) =>
-        !shown.has(r.matchKey.toLowerCase()) &&
-        !(r.name && shown.has(r.name.toLowerCase())) &&
-        matches(q, r.matchKey, r.name, r.effectiveCategory),
+      (r) => ids.has(r.id) && matches(lq, r.matchKey, r.name, r.effectiveCategory),
     );
-  }, [data, nameList, q]);
+  }, [data, nameHead, q]);
   const counts: Record<Section, number> = {
-    list: nameList?.length ?? 0,
-    items: data?.products?.length ?? data?.items.length ?? 0,
+    list: nameHead?.count ?? 0,
+    items: itemPages.data?.pages[0]?.count ?? 0,
   };
 
   const openDraft = (d: Draft) => {
@@ -243,7 +243,9 @@ export function CustomerRulesSection({
           <SearchInput
             value={search}
             onChange={setSearch}
-            placeholder="Search rules"
+            placeholder={
+              section === "items" ? "Search receipt items" : "Search names"
+            }
             className="h-8 text-sm"
           />
         </div>
@@ -303,7 +305,8 @@ export function CustomerRulesSection({
           <CustomerNamesPanel
             companyId={companyId}
             canEdit={canEdit}
-            search={search}
+            pages={namePages}
+            searching={!!q}
             rules={data.names}
             categories={data.categories.map((c) => c.name)}
             onEdit={editName}
@@ -329,8 +332,8 @@ export function CustomerRulesSection({
             <ReceiptItemsPanel
               companyId={companyId}
               canEdit={canEdit}
-              search={search}
-              products={data.products ?? []}
+              pages={itemPages}
+              searching={!!q}
               rules={data.items}
               onEdit={(itemKey, category) =>
                 openDraft({

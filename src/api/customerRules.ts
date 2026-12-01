@@ -86,6 +86,36 @@ export async function fetchCustomerRules(
   );
 }
 
+/**
+ * 2026-12-01: one page of the Rules tab's Receipt items, searched and paged on the customer
+ * API. Page 0 also carries every item's count and the rules of items with no receipt lines.
+ */
+export interface CustomerItemsPage {
+  products: CustomerProduct[];
+  nextOffset: number | null;
+  total: number;
+  count?: number;
+  orphanItemRules?: CustomerItemRule[];
+}
+
+/** Null = the company has no cygfinance.com customer. */
+export async function fetchItemsPage(
+  token: string,
+  companyId: number,
+  q: string,
+  offset: number,
+): Promise<CustomerItemsPage | null> {
+  const qs = new URLSearchParams({ offset: String(offset), limit: '100' });
+  if (q) qs.set('q', q);
+  const res = await fetchWithAuth(token, `${base(companyId)}/items-page?${qs}`);
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { message?: string | string[] };
+    const msg = Array.isArray(body.message) ? body.message.join(', ') : body.message;
+    throw new Error(msg || 'Failed to load the receipt items');
+  }
+  return (await res.json().catch(() => null)) as CustomerItemsPage | null;
+}
+
 function send(token: string, url: string, method: 'PUT' | 'DELETE', body: object) {
   return fetchWithAuth(token, url, {
     method,
