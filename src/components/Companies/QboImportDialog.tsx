@@ -573,7 +573,9 @@ function DoneStep({ s }: { s: ImportSnapshot }) {
             ? 'Sending to QuickBooks was not switched on.'
             : 'Sending to QuickBooks is unchanged.'}
       </p>
-      {s.error && <p className="text-destructive">{s.error}</p>}
+      {/* The sync that follows the import reports here (and on the QuickBooks card). */}
+      {s.log.length > 0 && <p className="text-muted-foreground">{s.log[s.log.length - 1]}</p>}
+      {s.error &&<p className="text-destructive">{s.error}</p>}
       {[...r.errors, ...r.historyErrors].length > 0 && (
         <div className="rounded-md border border-amber-300 bg-amber-50/50 p-3">
           <p className="mb-1 font-medium">Left as they were:</p>

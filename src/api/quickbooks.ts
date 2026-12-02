@@ -12,6 +12,10 @@ export interface QuickBooksStatus {
   lastError: string | null;
   /** step11 (2026-11-23): since when bank transactions are sent to QuickBooks; null = off. */
   updateQuickbooks: string | null;
+  /** 2026-12-02: the QuickBooks import started by "Turn on" (with the sync after it); null = never run. */
+  importStatus: 'PROCESSING' | 'COMPLETE' | 'FAILED' | null;
+  importStatusAt: string | null;
+  importError: string | null;
 }
 
 const base = (companyId: number) => `/api/quickbooks/companies/${companyId}`;
