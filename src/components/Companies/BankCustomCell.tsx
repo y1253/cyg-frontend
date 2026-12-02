@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -9,10 +10,13 @@ import {
 } from '@/components/ui/select';
 import type { BankCell, BankColumn } from '@/api/bankTransactions';
 import { useSaveBankAnswer } from '@/hooks/useBankTransactions';
-import { answerProblem, typedValue } from '@/lib/custom-columns';
+import { useAddColumnOption } from '@/hooks/useRulesCatalog';
+import { answerProblem, canAddOption, typedValue } from '@/lib/custom-columns';
 import { cn } from '@/lib/utils';
 
 const NONE = '__none__';
+const ADD = '__add__';
+
 
 /** What a cell save sends: the typed value, or the picked option (with its label). */
 export interface ColumnCellSave {
@@ -35,6 +39,7 @@ export function ColumnCell({
   serverError,
   onStartEdit,
   placeholder = '—',
+  onAddOption,
 }: {
   column: BankColumn;
   cell: BankCell | undefined;
@@ -43,8 +48,13 @@ export function ColumnCell({
   serverError: string | null;
   onStartEdit?: () => void;
   placeholder?: string;
+  /** step8: "New class… / New option…" — made, then picked for this cell. */
+  onAddOption?: (label: string) => Promise<{ id: number; label: string }>;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
+  const [adding, setAdding] = useState<string | null>(null);
+  const [addError, setAddError] = useState<string | null>(null);
+  const [addBusy, setAddBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const error = problem ?? serverError;
   const stored = cell?.value ?? '';
@@ -62,16 +72,82 @@ export function ColumnCell({
       cell?.dropDownId != null && column.options.some((o) => o.id === cell.dropDownId)
         ? String(cell.dropDownId)
         : null;
+    const addLabel = column.qbo === 'CLASS' ? 'New class…' : 'New option…';
     const items = {
       [NONE]: '—',
       ...Object.fromEntries(column.options.map((o) => [String(o.id), o.label])),
+      ...(onAddOption ? { [ADD]: addLabel } : {}),
     };
+    if (adding !== null) {
+      const add = async () => {
+        const label = adding.trim();
+        if (!label || !onAddOption) return;
+        setAddBusy(true);
+        setAddError(null);
+        try {
+          const made = await onAddOption(label);
+          setAdding(null);
+          onSave({ value: null, dropDownId: made.id, label: made.label });
+        } catch (err) {
+          setAddError(err instanceof Error ? err.message : 'Could not add it');
+        } finally {
+          setAddBusy(false);
+        }
+      };
+      return (
+        <span className="flex min-w-0 flex-col gap-0.5">
+          <span className="flex min-w-0 gap-1">
+            <Input
+              autoFocus
+              value={adding}
+              placeholder={column.qbo === 'CLASS' ? 'Class name' : 'Option'}
+              className="h-7 min-w-0 flex-1 text-xs"
+              onChange={(e) => setAdding(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  void add();
+                }
+                if (e.key === 'Escape') setAdding(null);
+              }}
+            />
+            <Button
+              size="sm"
+              className="h-7"
+              disabled={addBusy || !adding.trim()}
+              onClick={() => void add()}
+            >
+              Add
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-7"
+              onClick={() => setAdding(null)}
+            >
+              Cancel
+            </Button>
+          </span>
+          {column.qbo === 'CLASS' && (
+            <span className="text-[11px] text-muted-foreground">
+              Made in QuickBooks too while sending to QuickBooks is on.
+            </span>
+          )}
+          {addError && <span className="text-[11px] text-destructive">{addError}</span>}
+        </span>
+      );
+    }
     return (
       <span className="flex min-w-0 flex-col gap-0.5">
         <Select
           items={items}
           value={value}
           onValueChange={(v) => {
+            if (v === ADD) {
+              setAdding('');
+              setAddError(null);
+              return;
+            }
             const id = !v || v === NONE ? null : Number(v);
             onSave({
               value: null,
@@ -95,6 +171,7 @@ export function ColumnCell({
                   {o.label}
                 </SelectItem>
               ))}
+            {onAddOption && <SelectItem value={ADD}>{addLabel}</SelectItem>}
           </SelectContent>
         </Select>
         {error && <span className="text-[11px] text-destructive">{error}</span>}
@@ -179,6 +256,7 @@ export function BankCustomCell({
   canEdit: boolean;
 }) {
   const save = useSaveBankAnswer(companyId);
+  const addOption = useAddColumnOption(companyId);
   return (
     <ColumnCell
       column={column}
@@ -187,6 +265,11 @@ export function BankCustomCell({
       serverError={save.error instanceof Error ? save.error.message : null}
       onStartEdit={() => save.reset()}
       onSave={(v) => save.mutate({ id: rowId, columnId: column.id, ...v })}
+      onAddOption={
+        canAddOption(column)
+          ? (label) => addOption.mutateAsync({ columnId: column.id, label })
+          : undefined
+      }
     />
   );
 }

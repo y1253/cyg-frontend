@@ -38,13 +38,14 @@ import { useDebounced } from "@/hooks/useDebounced";
 import { useItemsPages, useNamesPages } from "@/hooks/useCustomerRulesPages";
 import { CustomerNamesPanel } from "./CustomerNamesPanel";
 import { ReceiptItemsPanel } from "./ReceiptItemsPanel";
+import { SplitRulesPanel } from "./SplitRules";
 
 // step11.md (2026-11-25): description rules are not shown here — staff do not need the
 // bank description. They still exist and still file rows on the customer API.
 // step11 part 2 (2026-11-26): 'list' = every payee name, dragged onto another to merge.
 // step11 part 4 (2026-11-27): the "Name rules" section is folded into it — one list where a
 // name is edited (renamed / re-categorised) AND dragged; its rules show on its row.
-type Section = "list" | "items";
+type Section = "list" | "items" | "split";
 
 const SECTIONS: { key: Section; label: string; hint: string }[] = [
   {
@@ -56,6 +57,12 @@ const SECTIONS: { key: Section; label: string; hint: string }[] = [
     key: "items",
     label: "Receipt items",
     hint: "Every item on the customer’s receipts — set its category, or drag it onto another to merge them.",
+  },
+  // step8 (2026-12-02): split rules and groups, like the customer site's Names tab.
+  {
+    key: "split",
+    label: "Split rules",
+    hint: "Rules that cut a share (a tax, a fee) out of a name's transactions — pick one on a name in its editor.",
   },
 ];
 
@@ -135,6 +142,7 @@ export function CustomerRulesSection({
   const counts: Record<Section, number> = {
     list: nameHead?.count ?? 0,
     items: itemPages.data?.pages[0]?.count ?? 0,
+    split: (nameHead?.tax.agencies.length ?? 0) + (nameHead?.tax.groups.length ?? 0),
   };
 
   const openDraft = (d: Draft) => {
@@ -283,7 +291,7 @@ export function CustomerRulesSection({
       <Card className="py-0 gap-0">
         <div className="flex items-center justify-between gap-3 border-b px-4 py-2.5">
           <p className="text-xs text-muted-foreground">{hint}</p>
-          {canEdit && (
+          {canEdit && section !== "split" && (
             <Button
               size="sm"
               variant="outline"
@@ -327,6 +335,14 @@ export function CustomerRulesSection({
                 onRemove={(r) => askRemove({ section: "names", rule: r })}
               />
             </>
+          )}
+          {section === "split" && (
+            <SplitRulesPanel
+              companyId={companyId}
+              tax={nameHead?.tax}
+              categories={data.categories.map((c) => c.name)}
+              canEdit={canEdit}
+            />
           )}
           {section === "items" && (
             <ReceiptItemsPanel

@@ -25,9 +25,12 @@ import {
 } from "@/api/customerNames";
 import { useChangeCustomerRule } from "@/hooks/useChangeCustomerRule";
 import { useEditNames } from "@/hooks/useCustomerNamesFull";
-import { QBO_KIND_LABELS } from "@/lib/custom-columns";
+import { canAddOption, QBO_KIND_LABELS } from "@/lib/custom-columns";
 import { NONE, PARENT, pickValue } from "@/lib/name-picks";
+import { useAddColumnOption } from "@/hooks/useRulesCatalog";
 import { ColumnCell } from "./BankCustomCell";
+import { NewCategoryDialog } from "./NewCategoryDialog";
+import { SplitRuleDialog, type SplitTarget } from "./SplitRules";
 
 /**
  * What the editor works on: a name with no sub-names, or a sub-name (with its own
@@ -45,6 +48,10 @@ export type EditTarget =
     };
 
 const NEW_GROUP = "__new__";
+// step8 (2026-12-02): "New category…" / "New split rule…" / "New split group…" in the pickers.
+const NEW_CATEGORY = "__new_category__";
+const NEW_RULE = "__new_rule__";
+const NEW_SPLIT_GROUP = "__new_split_group__";
 
 const FIELD_KINDS: Record<NameFieldKind, string> = {
   PHONE: "Phone",
@@ -94,6 +101,9 @@ export function NameEditor({
   const name = target.kind === "name" ? target.name : null;
   const label = sub ? sub.name : name!.name;
   const [removing, setRemoving] = useState(false);
+  const [addingCategory, setAddingCategory] = useState(false);
+  const [newSplit, setNewSplit] = useState<SplitTarget | null>(null);
+  const addOption = useAddColumnOption(companyId);
 
   const send = (
     method: "PUT" | "POST" | "PATCH" | "DELETE",
@@ -121,7 +131,7 @@ export function NameEditor({
 
   // ── Group ──
   const groupValue = sub ? (sub.group ?? PARENT) : name!.group;
-  // step11 part 6: linked to a QuickBooks payee while the push is on → QuickBooks' group.
+  // step11 part 6 / step8: linked to a QuickBooks payee (QuickBooks connected) → its group.
   const qboLock = (sub ?? name)?.groupLocked ? (sub ?? name)?.qboType : null;
   const [newGroup, setNewGroup] = useState<string | null>(null);
   const groupItems = {
@@ -157,9 +167,25 @@ export function NameEditor({
         .filter((a) => a.groupId === null)
         .map((a) => [`a:${a.id}`, a.name]),
     ),
+    ...(canEdit
+      ? { [NEW_RULE]: "New split rule…", [NEW_SPLIT_GROUP]: "New split group…" }
+      : {}),
+  };
+  const pickIds = (agencyIds: number[] | null, alone: boolean) => {
+    if (sub) settings({ agencyIds, alone });
+    else
+      send("PUT", "/names/agencies", {
+        name: name!.name,
+        agencyIds: agencyIds ?? [],
+        alone,
+      });
   };
   const setPick = (v: string | null) => {
     if (!v || v === "mixed") return;
+    if (v === NEW_RULE || v === NEW_SPLIT_GROUP) {
+      setNewSplit({ kind: v === NEW_RULE ? "rule" : "group" });
+      return;
+    }
     let agencyIds: number[] | null = [];
     let alone = false;
     if (v === PARENT) agencyIds = null;
@@ -172,13 +198,7 @@ export function NameEditor({
       agencyIds = a ? [a.id] : [];
       alone = a?.groupId != null;
     }
-    if (sub) settings({ agencyIds, alone });
-    else
-      send("PUT", "/names/agencies", {
-        name: name!.name,
-        agencyIds: agencyIds ?? [],
-        alone,
-      });
+    pickIds(agencyIds, alone);
   };
 
   // ── Profile ──
@@ -216,6 +236,23 @@ export function NameEditor({
       name: next.name,
       category: next.category,
     });
+  const applyCategory = (c: string) =>
+    sub
+      ? send("PATCH", `/sub-names/${sub.id}`, { category: c })
+      : saveNameRule({ name: name!.name, category: c });
+  const categoryPick = (current: string) => ({
+    items: {
+      ...Object.fromEntries(
+        [...new Set([current, ...categories])].map((c) => [c, c]),
+      ),
+      [NEW_CATEGORY]: "New category…",
+    },
+    onValueChange: (v: string | null) => {
+      if (!v || v === current) return;
+      if (v === NEW_CATEGORY) setAddingCategory(true);
+      else applyCategory(v);
+    },
+  });
 
   return (
     <div className="flex min-w-0 flex-col gap-4 border-t bg-muted/20 px-4 py-3 text-sm">
@@ -230,29 +267,11 @@ export function NameEditor({
             />
           </Section>
           <Section title="Category — every row of it moves">
-            <Select
-              items={Object.fromEntries(
-                [...new Set([sub.category, ...categories])].map((c) => [c, c]),
-              )}
+            <CategorySelect
               value={sub.category}
               disabled={disabled}
-              onValueChange={(v) =>
-                v &&
-                v !== sub.category &&
-                send("PATCH", `/sub-names/${sub.id}`, { category: v })
-              }
-            >
-              <SelectTrigger size="sm" className="w-full min-w-0">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent className="max-h-72">
-                {[...new Set([sub.category, ...categories])].map((c) => (
-                  <SelectItem key={c} value={c}>
-                    {c}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              {...categoryPick(sub.category)}
+            />
           </Section>
         </div>
       )}
@@ -272,29 +291,11 @@ export function NameEditor({
             />
           </Section>
           <Section title="Category — every row of it moves">
-            <Select
-              items={Object.fromEntries(
-                [...new Set([name.category, ...categories])].map((c) => [c, c]),
-              )}
+            <CategorySelect
               value={name.category}
               disabled={disabled}
-              onValueChange={(v) =>
-                v &&
-                v !== name.category &&
-                saveNameRule({ name: name.name, category: v })
-              }
-            >
-              <SelectTrigger size="sm" className="w-full min-w-0">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent className="max-h-72">
-                {[...new Set([name.category, ...categories])].map((c) => (
-                  <SelectItem key={c} value={c}>
-                    {c}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              {...categoryPick(name.category)}
+            />
           </Section>
         </div>
       )}
@@ -412,6 +413,12 @@ export function NameEditor({
                     cell={a}
                     canEdit={canEdit}
                     serverError={null}
+                    onAddOption={
+                      canAddOption(c)
+                        ? (label) =>
+                            addOption.mutateAsync({ columnId: c.id, label })
+                        : undefined
+                    }
                     onSave={(v) =>
                       send("PUT", `/custom-columns/${c.id}/names`, {
                         ...(sub ? { subNameId: sub.id } : { name: name!.name }),
@@ -683,6 +690,23 @@ export function NameEditor({
         </div>
       )}
 
+      <NewCategoryDialog
+        companyId={companyId}
+        open={addingCategory}
+        onOpenChange={setAddingCategory}
+        onCreated={applyCategory}
+      />
+      {newSplit && (
+        <SplitRuleDialog
+          companyId={companyId}
+          target={newSplit}
+          tax={data.tax}
+          categories={categories}
+          onClose={() => setNewSplit(null)}
+          onSaved={(made) => pickIds(made.agencyIds, false)}
+        />
+      )}
+
       {(error || edit.isPending) && (
         <div className="flex flex-wrap items-center gap-2 text-xs">
           {edit.isPending && (
@@ -703,6 +727,39 @@ export function NameEditor({
         </div>
       )}
     </div>
+  );
+}
+
+/** A category picker whose last item is "New category…" (step8). */
+function CategorySelect({
+  value,
+  disabled,
+  items,
+  onValueChange,
+}: {
+  value: string;
+  disabled: boolean;
+  items: Record<string, string>;
+  onValueChange: (v: string | null) => void;
+}) {
+  return (
+    <Select
+      items={items}
+      value={value}
+      disabled={disabled}
+      onValueChange={onValueChange}
+    >
+      <SelectTrigger size="sm" className="w-full min-w-0">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent className="max-h-72">
+        {Object.entries(items).map(([k, v]) => (
+          <SelectItem key={k} value={k}>
+            {v}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }
 

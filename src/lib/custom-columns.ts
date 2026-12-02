@@ -45,3 +45,14 @@ export const QBO_KIND_LABELS: Record<string, string> = {
   CUSTOMER: 'QuickBooks customer',
   TAXCODE: 'QuickBooks tax code',
 };
+
+/**
+ * step8 (2026-12-02): a dropdown staff may add to on the Rules / Bank tabs — a QuickBooks class
+ * (made there too) or a column of the customer's own. QuickBooks' locations, customers and tax
+ * codes come from QuickBooks only.
+ */
+export const canAddOption = (column: {
+  type: string;
+  qbo: string | null;
+}): boolean =>
+  column.type === 'DROPDOWN' && (column.qbo === null || column.qbo === 'CLASS');

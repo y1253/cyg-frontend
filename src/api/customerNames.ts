@@ -204,3 +204,84 @@ export function editNames(
     'Could not save the change',
   );
 }
+
+/** step8 (2026-12-02): what a category may be — QuickBooks' five account kinds. */
+export type CategoryType = 'ASSET' | 'LIABILITY' | 'EQUITY' | 'EXPENSE' | 'INCOME';
+
+/** step8: one Rules-tab call answering something other than the names view. */
+async function staffCall<T>(
+  token: string,
+  companyId: number,
+  path: string,
+  body: object,
+  fallback: string,
+): Promise<T> {
+  const res = await fetchWithAuth(token, `${base(companyId)}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const json = (await res.json().catch(() => null)) as
+    | (T & { message?: string | string[] })
+    | null;
+  if (!res.ok) {
+    const msg = Array.isArray(json?.message) ? json.message.join(', ') : json?.message;
+    throw new NamesApiError(msg || fallback, res.status);
+  }
+  return json as T;
+}
+
+/** step8: a new category of the book — made in QuickBooks too while sending is on. */
+export function createCategory(
+  token: string,
+  companyId: number,
+  input: { name: string; type: CategoryType },
+) {
+  return staffCall<{ name: string; type: CategoryType; inQuickBooks: boolean }>(
+    token,
+    companyId,
+    '/accounts',
+    input,
+    'Could not add the category',
+  );
+}
+
+/** step8: one more option of a dropdown column — a class is made in QuickBooks too. */
+export function addColumnOption(
+  token: string,
+  companyId: number,
+  columnId: number,
+  label: string,
+) {
+  return staffCall<{ id: number; label: string; inQuickBooks: boolean }>(
+    token,
+    companyId,
+    `/custom-columns/${columnId}/options`,
+    { label },
+    'Could not add the option',
+  );
+}
+
+/** step8: a split rule's In / Out rate, as the customer API takes it. */
+export interface SplitRateInput {
+  kind: 'SALES' | 'PURCHASE';
+  mode: 'PERCENT' | 'FIXED';
+  rate?: number;
+  amount?: number;
+}
+
+/** step8: a new split rule / split group; answers the fresh view and the new id. */
+export function createSplit(
+  token: string,
+  companyId: number,
+  path: '/agencies' | '/split-groups',
+  body: object,
+) {
+  return staffCall<NamesFull & { createdId: number }>(
+    token,
+    companyId,
+    path,
+    body,
+    'Could not save the split rule',
+  );
+}
