@@ -56,6 +56,8 @@ export interface CustomerCategory {
 }
 
 export interface CustomerRulesView {
+  /** step8 (2026-12-03): after a rename — what QuickBooks did (absent = nothing linked there). */
+  quickbooks?: { renamed: true } | { renamed: false; reason: string };
   noCustomer: boolean;
   descriptions: CustomerNameRule[];
   names: CustomerNameRule[];

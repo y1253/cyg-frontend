@@ -228,6 +228,16 @@ export function NameEditor({
         ? rule.error.message
         : null;
   const disabled = !canEdit || edit.isPending || rule.isPending;
+  // step8 (2026-12-03): a rename of a linked name reaches QuickBooks (push on or off) — say
+  // when QuickBooks did not take it.
+  const qbo = rule.data?.quickbooks ?? edit.data?.quickbooks ?? null;
+  const qboNote = qbo ? (
+    qbo.renamed ? (
+      <p className="text-xs text-muted-foreground">Renamed in QuickBooks too.</p>
+    ) : (
+      <p className="text-xs text-amber-700">{qbo.reason}</p>
+    )
+  ) : null;
   const saveNameRule = (next: { name: string; category: string | null }) =>
     rule.mutate({
       action: "save-name",
@@ -265,6 +275,7 @@ export function NameEditor({
               disabled={disabled}
               onSave={(v) => settings({ name: v })}
             />
+            {qboNote}
           </Section>
           <Section title="Category — every row of it moves">
             <CategorySelect
@@ -289,6 +300,7 @@ export function NameEditor({
                 saveNameRule({ name: v.trim(), category: null })
               }
             />
+            {qboNote}
           </Section>
           <Section title="Category — every row of it moves">
             <CategorySelect

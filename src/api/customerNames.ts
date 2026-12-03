@@ -103,7 +103,11 @@ export interface NameAnswer extends BankCell {
   subNameId: number | null;
 }
 
+/** step8 (2026-12-03): what a rename did in QuickBooks (absent = nothing linked there). */
+export type QboRenameResult = { renamed: true } | { renamed: false; reason: string };
+
 export interface NamesFull {
+  quickbooks?: QboRenameResult;
   names: {
     names: FullName[];
     groups: NameGroup[];
@@ -177,6 +181,70 @@ export async function fetchNamesPage(
   const res = await fetchWithAuth(token, `${base(companyId)}/names-page?${qs}`);
   const body = (await res.json().catch(() => null)) as
     | (NamesPage & { message?: string | string[] })
+    | null;
+  if (!res.ok) {
+    const msg = Array.isArray(body?.message) ? body.message.join(', ') : body?.message;
+    throw new NamesApiError(msg || 'Failed to load the names', res.status);
+  }
+  return body;
+}
+
+/** step8 (2026-12-03): a QuickBooks payee type; null on a row = not in QuickBooks yet. */
+export type PayeeType = 'Customer' | 'Vendor' | 'Employee';
+export type PayeeFilter = 'ALL' | PayeeType | 'NONE';
+
+/** A book entry a QuickBooks payee stands for — opened in the name editor. */
+export type PayeeEntry =
+  | { kind: 'name'; name: FullName }
+  | { kind: 'sub'; sub: FullSubName };
+
+/** One row of the QuickBooks-style list. */
+export interface PayeeRow {
+  key: string;
+  displayName: string;
+  type: PayeeType | null;
+  qboId: string | null;
+  mix: boolean;
+  entries: PayeeEntry[];
+  categories: string[];
+  rows: number;
+  total: number;
+}
+
+export interface PayeesPage {
+  rows: PayeeRow[];
+  nextOffset: number | null;
+  total: number;
+  subDescriptions: Record<number, NameDescription[]>;
+  subContains: Record<number, NameContains[]>;
+  head?: {
+    connected: boolean;
+    reason: string | null;
+    counts: Partial<Record<PayeeFilter, number>>;
+    groups: NameGroup[];
+    tax: NamesFull['tax'];
+    columns: BankColumn[];
+    nameAnswers: NameAnswer[];
+  };
+}
+
+/**
+ * step8 (2026-12-03, user: "the internal system should look like QuickBooks"): one page of the
+ * Names list laid out as QuickBooks lists its payees (`GET …/customer-rules/payees-page`).
+ */
+export async function fetchPayeesPage(
+  token: string,
+  companyId: number,
+  q: string,
+  type: PayeeFilter,
+  offset: number,
+): Promise<PayeesPage | null> {
+  const qs = new URLSearchParams({ offset: String(offset), limit: '40' });
+  if (q) qs.set('q', q);
+  if (type !== 'ALL') qs.set('type', type);
+  const res = await fetchWithAuth(token, `${base(companyId)}/payees-page?${qs}`);
+  const body = (await res.json().catch(() => null)) as
+    | (PayeesPage & { message?: string | string[] })
     | null;
   if (!res.ok) {
     const msg = Array.isArray(body?.message) ? body.message.join(', ') : body?.message;

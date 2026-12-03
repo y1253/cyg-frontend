@@ -36,6 +36,7 @@ import type {
 import { cn } from "@/lib/utils";
 import { useDebounced } from "@/hooks/useDebounced";
 import { useItemsPages, useNamesPages } from "@/hooks/useCustomerRulesPages";
+import { PayeesPanel } from "./PayeesPanel";
 import { CustomerNamesPanel } from "./CustomerNamesPanel";
 import { ReceiptItemsPanel } from "./ReceiptItemsPanel";
 import { SplitRulesPanel } from "./SplitRules";
@@ -310,15 +311,25 @@ export function CustomerRulesSection({
           )}
         </div>
         {section === "list" && (
-          <CustomerNamesPanel
+          // step8 (2026-12-03): laid out as QuickBooks lists its payees; the parent / sub-name
+          // list only when QuickBooks cannot be read.
+          <PayeesPanel
             companyId={companyId}
             canEdit={canEdit}
-            pages={namePages}
-            searching={!!q}
-            rules={data.names}
+            q={q}
             categories={data.categories.map((c) => c.name)}
-            onEdit={editName}
-            onRemoveRule={(r) => askRemove({ section: "names", rule: r })}
+            fallback={
+              <CustomerNamesPanel
+                companyId={companyId}
+                canEdit={canEdit}
+                pages={namePages}
+                searching={!!q}
+                rules={data.names}
+                categories={data.categories.map((c) => c.name)}
+                onEdit={editName}
+                onRemoveRule={(r) => askRemove({ section: "names", rule: r })}
+              />
+            }
           />
         )}
         <div className="min-w-0">
