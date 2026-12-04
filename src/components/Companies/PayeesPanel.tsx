@@ -17,7 +17,7 @@ import type {
 } from "@/api/customerNames";
 import { useMergeCustomerNames } from "@/hooks/useCustomerNames";
 import { namesFullKey } from "@/hooks/useCustomerNamesFull";
-import { usePayeesPages } from "@/hooks/useCustomerRulesPages";
+import { useAdoptPayee, usePayeesPages } from "@/hooks/useCustomerRulesPages";
 import { useInfiniteSentinel } from "@/hooks/useInfiniteSentinel";
 import { mergePayeesPages } from "@/lib/payees-pages";
 import { pickLabel, pickValue } from "@/lib/name-picks";
@@ -37,7 +37,6 @@ const CHIPS: Array<{ key: PayeeFilter; label: string }> = [
   { key: "Customer", label: "Customers" },
   { key: "Vendor", label: "Vendors" },
   { key: "Employee", label: "Employees" },
-  { key: "NONE", label: "Not in QuickBooks yet" },
 ];
 
 const TYPE_STYLE: Record<string, string> = {
@@ -53,7 +52,6 @@ const endOf = (e: PayeeEntry): End =>
         kind: "sub",
         id: e.sub.id,
         name: e.sub.name,
-        parent: e.sub.parent,
         category: e.sub.category,
       };
 
@@ -61,9 +59,11 @@ const endOf = (e: PayeeEntry): End =>
  * step8 (2026-12-03, user: "the internal system should look like QuickBooks and not show the
  * parent name and sub-name … only the customer system should show parent / child"): the Rules
  * tab's Names list laid out as QuickBooks lists its payees — one row per Customer / Vendor /
- * Employee by its QuickBooks name, then the names QuickBooks does not have yet. A row opens the
- * usual name editor on the name / sub-name behind it; renaming one renames the QuickBooks payee
- * (the customer API, push on or off). Not connected → `fallback` (the parent / sub-name list).
+ * Employee by its QuickBooks name, and nothing else (part 2: "only the names which are in
+ * QuickBooks"). A row opens the usual name editor on the name / sub-name behind it; a payee with
+ * no transactions gets its book name first (`useAdoptPayee`), so it has every option too.
+ * Renaming one renames the QuickBooks payee (the customer API, push on or off). Not connected →
+ * `fallback` (the parent / sub-name list).
  */
 export function PayeesPanel({
   companyId,
@@ -87,6 +87,7 @@ export function PayeesPanel({
   );
   const setSentinel = useInfiniteSentinel<HTMLLIElement>(pages);
   const merge = useMergeCustomerNames(companyId);
+  const adopt = useAdoptPayee(companyId);
   const qc = useQueryClient();
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [merging, setMerging] = useState<{ from: End; to: End } | null>(null);
@@ -174,8 +175,8 @@ export function PayeesPanel({
         ))}
       </div>
       <p className="border-b px-4 py-2 text-xs text-muted-foreground">
-        As QuickBooks lists them — each payee by its QuickBooks name. Open one
-        to change it; a new name is sent to QuickBooks at once.
+        As QuickBooks lists them — only its payees, each by its QuickBooks
+        name. Open one to change it; a new name is sent to QuickBooks at once.
         {canEdit && " Drag one onto another (by its handle) to merge them."}
       </p>
       {!rows.length ? (
@@ -190,6 +191,8 @@ export function PayeesPanel({
             const over = overKey === dropKey;
             const hint = drag && over ? refuse(drag.item, dropKey) : null;
             const isOpen = open.has(r.key);
+            const adoptable = r.empty && !r.mix && canEdit;
+            const adopting = adopt.isPending && adopt.variables === r.qboId;
             return (
               <li key={r.key}>
                 <div
@@ -214,18 +217,30 @@ export function PayeesPanel({
                   <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <button
                       type="button"
-                      onClick={() => r.entries.length && toggle(r.key)}
+                      onClick={() => {
+                        if (r.entries.length) return toggle(r.key);
+                        // A payee with no transactions: make its book name, then open it.
+                        if (!adoptable || adopt.isPending) return;
+                        adopt.mutate(r.qboId, {
+                          onSuccess: () =>
+                            setOpen((s) => new Set(s).add(r.key)),
+                        });
+                      }}
                       className={cn(
                         "flex min-w-0 items-center gap-1 text-left font-medium",
-                        !r.entries.length && "cursor-default",
+                        !r.entries.length && !adoptable && "cursor-default",
                       )}
                     >
-                      {r.entries.length > 0 &&
+                      {adopting ? (
+                        <Loader2 className="size-3.5 shrink-0 animate-spin" />
+                      ) : (
+                        (r.entries.length > 0 || adoptable) &&
                         (isOpen ? (
                           <ChevronDown className="size-3.5 shrink-0" />
                         ) : (
                           <ChevronRight className="size-3.5 shrink-0" />
-                        ))}
+                        ))
+                      )}
                       <span className="truncate">{r.displayName}</span>
                     </button>
                     <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
@@ -233,20 +248,14 @@ export function PayeesPanel({
                         <span className="text-foreground">{hint}</span>
                       ) : (
                         <>
-                          {r.type ? (
-                            <span
-                              className={cn(
-                                "rounded px-1.5 py-px font-medium ring-1 ring-inset",
-                                TYPE_STYLE[r.type],
-                              )}
-                            >
-                              {r.type}
-                            </span>
-                          ) : (
-                            <span className="rounded bg-muted px-1.5 py-px">
-                              Not in QuickBooks yet
-                            </span>
-                          )}
+                          <span
+                            className={cn(
+                              "rounded px-1.5 py-px font-medium ring-1 ring-inset",
+                              TYPE_STYLE[r.type],
+                            )}
+                          >
+                            {r.type}
+                          </span>
                           {r.categories.map((c) => (
                             <span key={c} className="min-w-0 break-words">
                               {c}
@@ -258,8 +267,17 @@ export function PayeesPanel({
                             </span>
                           )}
                           {!r.entries.length && !r.mix && (
-                            <span>No transactions in this book</span>
+                            <span>
+                              No transactions in this book
+                              {adoptable && " — open it to set it up"}
+                            </span>
                           )}
+                          {adopt.error instanceof Error &&
+                            adopt.variables === r.qboId && (
+                              <span className="text-destructive">
+                                {adopt.error.message}
+                              </span>
+                            )}
                           {r.entries.length === 1 &&
                             entryChips(data, r.entries[0])}
                         </>
@@ -404,7 +422,8 @@ function EntryEditor({
             ? { kind: "name", name: entry.name }
             : {
                 kind: "sub",
-                sub: entry.sub,
+                // The flat list serves no parent (nothing here reads it: no "Remove").
+                sub: { ...entry.sub, parent: "" },
                 descriptions: data.names.subDescriptions[entry.sub.id] ?? [],
                 contains: data.names.subContains[entry.sub.id] ?? [],
                 // QuickBooks has no parent to fold back into: no "Remove" here.

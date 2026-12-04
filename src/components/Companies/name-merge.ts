@@ -3,7 +3,14 @@ import type { MergeNamesBody } from "@/api/customerRules";
 /** A name or sub-name — what is merged, or merged into. */
 export type End =
   | { kind: "name"; name: string; wrapper: boolean; unclarified: boolean }
-  | { kind: "sub"; id: number; name: string; parent: string; category: string };
+  | {
+      kind: "sub";
+      id: number;
+      name: string;
+      /** step8 part 2: absent on the QuickBooks-style list (it serves no parent). */
+      parent?: string;
+      category: string;
+    };
 
 export const label = (e: End) => e.name;
 
@@ -19,11 +26,11 @@ export function refusal(from: End, to: End): string | null {
   // 2026-11-27: a name with sub-names merges sub by sub (the customer API's `mergeWrapper`).
   if (from.kind === "name" && to.kind === "name" && from.name === to.name)
     return "Same name";
-  if (from.kind === "name" && to.kind === "sub" && to.parent === from.name)
+  if (from.kind === "name" && to.kind === "sub" && to.parent && to.parent === from.name)
     return "That is one of its own sub-names";
   if (from.kind === "sub" && to.kind === "sub" && from.id === to.id)
     return "Same sub-name";
-  if (from.kind === "sub" && to.kind === "name" && to.name === from.parent)
+  if (from.kind === "sub" && to.kind === "name" && from.parent && to.name === from.parent)
     return `It is already under ${from.parent}`;
   return null;
 }

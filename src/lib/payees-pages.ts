@@ -28,7 +28,8 @@ export function mergePayeesPages(
       rows.push(r);
       for (const e of r.entries)
         if (e.kind === 'name') data.names.names.push(e.name);
-        else data.subNames.push(e.sub);
+        // The flat list serves no parent; the editor never needs it here.
+        else data.subNames.push({ ...e.sub, parent: '' });
     }
     Object.assign(data.names.subDescriptions, p.subDescriptions);
     Object.assign(data.names.subContains, p.subContains);

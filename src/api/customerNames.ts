@@ -189,21 +189,27 @@ export async function fetchNamesPage(
   return body;
 }
 
-/** step8 (2026-12-03): a QuickBooks payee type; null on a row = not in QuickBooks yet. */
+/** step8 (2026-12-03): a QuickBooks payee type. */
 export type PayeeType = 'Customer' | 'Vendor' | 'Employee';
-export type PayeeFilter = 'ALL' | PayeeType | 'NONE';
+/** step8 part 2: QuickBooks names only — no "not in QuickBooks yet". */
+export type PayeeFilter = 'ALL' | PayeeType;
+
+/** A sub-name as the flat list serves it: no parent name (QuickBooks has none). */
+export type FlatSubName = Omit<FullSubName, 'parent'>;
 
 /** A book entry a QuickBooks payee stands for — opened in the name editor. */
 export type PayeeEntry =
   | { kind: 'name'; name: FullName }
-  | { kind: 'sub'; sub: FullSubName };
+  | { kind: 'sub'; sub: FlatSubName };
 
-/** One row of the QuickBooks-style list. */
+/** One row of the QuickBooks-style list — always a live QuickBooks payee. */
 export interface PayeeRow {
   key: string;
   displayName: string;
-  type: PayeeType | null;
-  qboId: string | null;
+  type: PayeeType;
+  qboId: string;
+  /** Nothing of the book stands for it yet (no transactions). */
+  empty: boolean;
   mix: boolean;
   entries: PayeeEntry[];
   categories: string[];
@@ -251,6 +257,24 @@ export async function fetchPayeesPage(
     throw new NamesApiError(msg || 'Failed to load the names', res.status);
   }
   return body;
+}
+
+/**
+ * step8 part 2: a QuickBooks payee with no transactions gets its (linked) book name, so the name
+ * editor opens on it with every option. Answers the name.
+ */
+export async function adoptPayee(
+  token: string,
+  companyId: number,
+  qboId: string,
+): Promise<{ name: string }> {
+  return staffCall<{ name: string }>(
+    token,
+    companyId,
+    `/payees/${encodeURIComponent(qboId)}/name`,
+    {},
+    'Could not open this payee',
+  );
 }
 
 /** One name-editor change; the answer is the fresh view. */

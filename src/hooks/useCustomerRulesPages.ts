@@ -1,6 +1,16 @@
-import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
-import { fetchNamesPage, fetchPayeesPage, type PayeeFilter } from '@/api/customerNames';
+import {
+  adoptPayee,
+  fetchNamesPage,
+  fetchPayeesPage,
+  type PayeeFilter,
+} from '@/api/customerNames';
 import { fetchItemsPage } from '@/api/customerRules';
 
 /**
@@ -41,6 +51,20 @@ export function usePayeesPages(
     placeholderData: keepPreviousData,
     enabled: !!token && !!companyId && enabled,
     staleTime: 30_000,
+  });
+}
+
+/**
+ * step8 part 2: open a QuickBooks payee with no transactions — the customer API makes its
+ * (linked) book name; the list is refetched so the row carries it and its editor opens.
+ */
+export function useAdoptPayee(companyId: number) {
+  const { token } = useAuth();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (qboId: string) => adoptPayee(token!, companyId, qboId),
+    onSuccess: () =>
+      qc.invalidateQueries({ queryKey: ['customer-names-full', companyId] }),
   });
 }
 
