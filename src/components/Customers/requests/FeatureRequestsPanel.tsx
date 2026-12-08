@@ -1,12 +1,19 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Lightbulb } from 'lucide-react';
-import { FEATURE_STATUSES, type FeatureRequest, type FeatureStatus } from '@/api/featureRequests';
+import { Lightbulb, Video } from 'lucide-react';
+import {
+  FEATURE_STATUSES,
+  featureRequestVideoUrl,
+  type FeatureRequest,
+  type FeatureStatus,
+} from '@/api/featureRequests';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { useAuth } from '@/context/AuthContext';
 import { useFeatureRequests, useUpdateFeatureRequest } from '@/hooks/useFeatureRequests';
 import { cn } from '@/lib/utils';
 import { fmtDateTime } from '../customer-format';
@@ -94,6 +101,7 @@ function RequestRow({ request: r }: { request: FeatureRequest }) {
           {s.label}
         </Badge>
         <span className="font-medium">{r.summary}</span>
+        {r.liveSession?.hasVideo && <WatchButton request={r} />}
       </div>
       <div className="mt-1 flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
         <Link to={`/admin/customers/${r.customer.id}`} className="font-medium text-foreground hover:underline">
@@ -106,6 +114,12 @@ function RequestRow({ request: r }: { request: FeatureRequest }) {
         {r.updatedBy && <span>· last changed by {r.updatedBy}</span>}
       </div>
       <p className="mt-2 whitespace-pre-line text-muted-foreground">“{r.request}”</p>
+      {r.liveSession?.summary && (
+        <p className="mt-2 rounded-lg bg-indigo-50/60 px-3 py-2 text-xs text-indigo-950">
+          <span className="font-medium">Live session summary: </span>
+          {r.liveSession.summary}
+        </p>
+      )}
 
       <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-start">
         <Select items={STATUS_ITEMS} value={status} onValueChange={(v) => v && setStatus(v as FeatureStatus)}>
@@ -146,5 +160,47 @@ function RequestRow({ request: r }: { request: FeatureRequest }) {
         </p>
       )}
     </li>
+  );
+}
+
+const minutes = (sec: number | null) => (sec === null ? '' : `${Math.max(1, Math.round(sec / 60))} min`);
+
+/**
+ * 2026-12-08: the live assistance session this request came out of — the customer's shared
+ * tab, mouse and both voices, saved as one video by the customer API. Streamed from R2 with
+ * Range, so it seeks.
+ */
+function WatchButton({ request: r }: { request: FeatureRequest }) {
+  const { token } = useAuth();
+  const [open, setOpen] = useState(false);
+  const live = r.liveSession!;
+  return (
+    <>
+      <Button size="sm" variant="outline" onClick={() => setOpen(true)} className="ml-auto h-7 gap-1.5">
+        <Video className="size-3.5" /> Watch {minutes(live.durationSec)}
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="sm:max-w-4xl">
+          <DialogHeader>
+            <DialogTitle>{r.summary}</DialogTitle>
+            <DialogDescription>
+              Live session with {r.customer.name} · {fmtDateTime(live.startedAt)}
+              {live.durationSec !== null && ` · ${minutes(live.durationSec)}`}
+              {live.voiceChannel === 'PHONE' ? ' · voice by phone' : ' · voice in the browser'}
+            </DialogDescription>
+          </DialogHeader>
+          {open && token && (
+            <video
+              controls
+              autoPlay
+              preload="metadata"
+              src={featureRequestVideoUrl(token, r.id)}
+              className="max-h-[70vh] w-full rounded-lg bg-black"
+            />
+          )}
+          {live.summary && <p className="text-sm text-muted-foreground">{live.summary}</p>}
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

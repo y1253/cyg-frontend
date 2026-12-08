@@ -142,5 +142,6 @@ export const FEATURE_LABEL: Record<string, string> = {
   VOICE: 'AI phone calls',
   SCHEDULE: 'Scheduled messages',
   SALES: 'AI salesperson (no account)',
+  LIVE: 'Live assistance (shared screen)',
   OTHER: 'Other',
 };

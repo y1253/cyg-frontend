@@ -25,6 +25,21 @@ export interface FeatureRequest {
   notifyError: string | null;
   createdAt: string;
   updatedAt: string;
+  /** 2026-12-08: the live assistance session (shared screen + voice) it came out of. */
+  liveSession: {
+    id: number;
+    status: string;
+    startedAt: string;
+    durationSec: number | null;
+    summary: string | null;
+    voiceChannel: string;
+    hasVideo: boolean;
+  } | null;
+}
+
+/** The session's video. Token in the query string — a <video> cannot send a header. */
+export function featureRequestVideoUrl(token: string, id: number): string {
+  return `/api/feature-requests/${id}/video?token=${encodeURIComponent(token)}`;
 }
 
 async function failure(res: Response, fallback: string): Promise<Error> {
