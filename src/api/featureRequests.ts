@@ -2,8 +2,11 @@ import { fetchWithAuth } from './client';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
-export type FeatureStatus = 'OPEN' | 'PLANNED' | 'DONE' | 'DECLINED';
-export const FEATURE_STATUSES: FeatureStatus[] = ['OPEN', 'PLANNED', 'DONE', 'DECLINED'];
+export type FeatureStatus = 'OPEN' | 'VIEWED' | 'PLANNED' | 'DONE' | 'DECLINED';
+export const FEATURE_STATUSES: FeatureStatus[] = ['OPEN', 'VIEWED', 'PLANNED', 'DONE', 'DECLINED'];
+/** 2026-12-09 */
+export type FeatureType = 'BUG' | 'FEATURE';
+export const FEATURE_TYPES: FeatureType[] = ['BUG', 'FEATURE'];
 
 /** step12e: something a customer asked the AI for that the app does not do yet. */
 export interface FeatureRequest {
@@ -13,12 +16,17 @@ export interface FeatureRequest {
   conversationId: number | null;
   messageId: number | null;
   channel: string;
+  type: FeatureType;
   request: string;
   summary: string;
   status: FeatureStatus;
   /** Shown to the customer. */
   staffNote: string | null;
   updatedBy: string | null;
+  /** 2026-12-09: when each status was first reached (submitted = `createdAt`). */
+  viewedAt: string | null;
+  plannedAt: string | null;
+  declinedAt: string | null;
   doneAt: string | null;
   /** The "it's available now" message was sent (by the customer API). */
   notifiedAt: string | null;
@@ -33,6 +41,8 @@ export interface FeatureRequest {
     durationSec: number | null;
     summary: string | null;
     voiceChannel: string;
+    /** AGENT (live assistance) | RECORD (a screen recording from the bug button, no AI). */
+    mode: string;
     hasVideo: boolean;
   } | null;
 }
@@ -48,8 +58,15 @@ async function failure(res: Response, fallback: string): Promise<Error> {
   return new Error(message ?? fallback);
 }
 
-export async function fetchFeatureRequests(token: string, status?: FeatureStatus): Promise<FeatureRequest[]> {
-  const qs = status ? `?status=${status}` : '';
+export async function fetchFeatureRequests(
+  token: string,
+  status?: FeatureStatus,
+  type?: FeatureType,
+): Promise<FeatureRequest[]> {
+  const params = new URLSearchParams();
+  if (status) params.set('status', status);
+  if (type) params.set('type', type);
+  const qs = params.size ? `?${params}` : '';
   const res = await fetchWithAuth(token, `/api/feature-requests${qs}`, { headers: JSON_HEADERS });
   if (!res.ok) throw await failure(res, 'Failed to load the feature requests');
   return res.json() as Promise<FeatureRequest[]>;
@@ -64,7 +81,7 @@ export async function fetchFeatureRequestOpenCount(token: string): Promise<numbe
 export async function updateFeatureRequest(
   token: string,
   id: number,
-  data: { status?: FeatureStatus; staffNote?: string },
+  data: { status?: FeatureStatus; staffNote?: string; type?: FeatureType },
 ): Promise<FeatureRequest> {
   const res = await fetchWithAuth(token, `/api/feature-requests/${id}`, {
     method: 'PATCH',

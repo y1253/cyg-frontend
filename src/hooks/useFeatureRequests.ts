@@ -4,17 +4,19 @@ import {
   fetchFeatureRequests,
   updateFeatureRequest,
   type FeatureStatus,
+  type FeatureType,
 } from '@/api/featureRequests';
 import { useAuth } from '@/context/AuthContext';
 
-const KEY = ['feature-requests'] as const;
+export const FEATURE_REQUESTS_KEY = ['feature-requests'] as const;
+const KEY = FEATURE_REQUESTS_KEY;
 
 /** step12e: what customers asked the AI for that the app does not do yet. ADMIN only. */
-export function useFeatureRequests(status: FeatureStatus | null) {
+export function useFeatureRequests(status: FeatureStatus | null, type: FeatureType | null = null) {
   const { token } = useAuth();
   return useQuery({
-    queryKey: [...KEY, 'list', status],
-    queryFn: () => fetchFeatureRequests(token!, status ?? undefined),
+    queryKey: [...KEY, 'list', status, type],
+    queryFn: () => fetchFeatureRequests(token!, status ?? undefined, type ?? undefined),
     enabled: !!token,
   });
 }
@@ -33,7 +35,15 @@ export function useUpdateFeatureRequest() {
   const { token } = useAuth();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, ...data }: { id: number; status?: FeatureStatus; staffNote?: string }) =>
+    mutationFn: ({
+      id,
+      ...data
+    }: {
+      id: number;
+      status?: FeatureStatus;
+      staffNote?: string;
+      type?: FeatureType;
+    }) =>
       updateFeatureRequest(token!, id, data),
     onSettled: () => queryClient.invalidateQueries({ queryKey: KEY }),
   });
