@@ -143,5 +143,6 @@ export const FEATURE_LABEL: Record<string, string> = {
   SCHEDULE: 'Scheduled messages',
   SALES: 'AI salesperson (no account)',
   LIVE: 'Live assistance (shared screen)',
+  REQUESTS: 'Request matching (same bug / feature?)',
   OTHER: 'Other',
 };

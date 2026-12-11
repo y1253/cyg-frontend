@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { Bug, Lightbulb, Video } from 'lucide-react';
+import { Bug, ChevronDown, ChevronRight, Lightbulb, ListOrdered, Users, Video } from 'lucide-react';
 import {
   FEATURE_STATUSES,
   FEATURE_TYPES,
-  featureRequestVideoUrl,
+  requestVideoUrl,
+  sessionVideoUrl,
   type FeatureRequest,
+  type FeatureRequestVideo,
   type FeatureStatus,
   type FeatureType,
 } from '@/api/featureRequests';
@@ -20,24 +22,8 @@ import { useAuth } from '@/context/AuthContext';
 import { FEATURE_REQUESTS_KEY, useFeatureRequests, useUpdateFeatureRequest } from '@/hooks/useFeatureRequests';
 import { cn } from '@/lib/utils';
 import { fmtDateTime } from '../customer-format';
-
-const FEATURE_STATUS: Record<FeatureStatus, { label: string; className: string }> = {
-  OPEN: { label: 'Submitted', className: 'border-amber-200 bg-amber-50 text-amber-800' },
-  VIEWED: { label: 'Viewed', className: 'border-sky-200 bg-sky-50 text-sky-700' },
-  PLANNED: { label: 'Planned', className: 'border-indigo-200 bg-indigo-50 text-indigo-700' },
-  DONE: { label: 'Complete', className: 'border-emerald-200 bg-emerald-50 text-emerald-700' },
-  DECLINED: { label: 'Declined', className: 'border-slate-200 bg-slate-50 text-slate-600' },
-};
-
-const STATUS_ITEMS = Object.fromEntries(FEATURE_STATUSES.map((s) => [s, FEATURE_STATUS[s].label]));
-
-/** 2026-12-09: a request is a bug report or a feature request. */
-const FEATURE_TYPE: Record<FeatureType, { label: string; className: string }> = {
-  BUG: { label: 'Bug', className: 'border-rose-200 bg-rose-50 text-rose-700' },
-  FEATURE: { label: 'Feature', className: 'border-violet-200 bg-violet-50 text-violet-700' },
-};
-
-const TYPE_ITEMS = Object.fromEntries(FEATURE_TYPES.map((t) => [t, FEATURE_TYPE[t].label]));
+import { FEATURE_STATUS, FEATURE_TYPE, STATUS_ITEMS, TYPE_ITEMS } from './request-labels';
+import { RequestQueuePanel } from './RequestQueuePanel';
 
 /** "Submitted Dec 9 · Viewed Dec 10 · Complete Dec 12" — each status's first date. */
 function statusDates(r: FeatureRequest): string {
@@ -53,16 +39,22 @@ function statusDates(r: FeatureRequest): string {
     .join(' · ');
 }
 
+/** 75 → "1:15". */
+const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+
+type View = 'list' | 'queue';
+
 /**
- * step12e: when a customer asks the customer site's AI for something the app cannot do yet,
- * it logs a feature request here (with the conversation it came from). Staff mark each one;
- * marking it Done tells the customer once, by text or email, and their "My requests" page
- * shows it as available.
+ * step12e: bug reports and feature requests from customers. step8 (2026-12-10): one request
+ * is SHARED by everyone who asked (the AI links a new ask to the same open one), each person's
+ * recording / live session gives it its own video piece, and open requests stand in a queue
+ * an admin can reorder. Marking one Complete tells every person who asked.
  */
 export function FeatureRequestsPanel() {
+  const [view, setView] = useState<View>('list');
   const [filter, setFilter] = useState<FeatureStatus | null>(null);
   const [type, setType] = useState<FeatureType | null>(null);
-  const { data = [], isLoading, isError } = useFeatureRequests(filter, type);
+  const { data = [], isLoading, isError } = useFeatureRequests(filter, type, 'queue');
   return (
     <div className="flex flex-col gap-5">
       <Card className="border-indigo-100">
@@ -73,53 +65,68 @@ export function FeatureRequestsPanel() {
           <div className="text-sm">
             <p className="font-medium">How it works</p>
             <p className="text-muted-foreground">
-              Bug reports and feature requests from customers: the AI saves what it cannot do yet, and customers send
-              their own with the bug button — typed, or as a screen recording with their voice. They follow each one
-              under "Building together" on cygfinance.com, with the date of every status. Set a status and a note —
-              the customer sees both. Opening a video marks a submitted request Viewed; marking one Complete also
-              texts or emails them.
+              Bug reports and feature requests from customers — saved by the AI, typed, or recorded with the bug
+              button. When several customers ask for the same thing it is ONE request with everyone on it, and each
+              recording gives it its own video piece. Open requests wait in the queue (bugs first, most people,
+              oldest); drag one in the Queue to put it where you want. Set a status and a note — every customer who
+              asked sees both, and marking one Complete texts or emails each of them.
             </p>
           </div>
         </CardContent>
       </Card>
 
       <div className="flex flex-wrap gap-1.5">
-        {([null, ...FEATURE_TYPES] as const).map((t) => (
-          <Button
-            key={t ?? 'all-types'}
-            size="sm"
-            variant={type === t ? 'default' : 'outline'}
-            onClick={() => setType(t)}
-          >
-            {t ? `${FEATURE_TYPE[t].label}s` : 'Bugs & features'}
-          </Button>
-        ))}
-        <span className="mx-1 w-px self-stretch bg-border" />
-        {([null, ...FEATURE_STATUSES] as const).map((s) => (
-          <Button
-            key={s ?? 'all'}
-            size="sm"
-            variant={filter === s ? 'default' : 'outline'}
-            onClick={() => setFilter(s)}
-          >
-            {s ? FEATURE_STATUS[s].label : 'All'}
-          </Button>
-        ))}
+        <Button size="sm" variant={view === 'list' ? 'default' : 'outline'} onClick={() => setView('list')}>
+          List
+        </Button>
+        <Button size="sm" variant={view === 'queue' ? 'default' : 'outline'} onClick={() => setView('queue')} className="gap-1.5">
+          <ListOrdered className="size-3.5" /> Queue
+        </Button>
       </div>
 
-      {isError && <p className="text-sm text-destructive">Could not load the requests.</p>}
-      {isLoading ? (
-        <div className="h-24 animate-pulse rounded-xl bg-muted" />
-      ) : !data.length ? (
-        <p className="rounded-xl border border-dashed border-indigo-200 bg-white/60 px-4 py-6 text-center text-sm text-muted-foreground">
-          {filter || type ? 'No requests match.' : 'No customer has sent a request yet.'}
-        </p>
+      {view === 'queue' ? (
+        <RequestQueuePanel />
       ) : (
-        <ul className="flex flex-col gap-2">
-          {data.map((r) => (
-            <RequestRow key={r.id} request={r} />
-          ))}
-        </ul>
+        <>
+          <div className="flex flex-wrap gap-1.5">
+            {([null, ...FEATURE_TYPES] as const).map((t) => (
+              <Button
+                key={t ?? 'all-types'}
+                size="sm"
+                variant={type === t ? 'default' : 'outline'}
+                onClick={() => setType(t)}
+              >
+                {t ? `${FEATURE_TYPE[t].label}s` : 'Bugs & features'}
+              </Button>
+            ))}
+            <span className="mx-1 w-px self-stretch bg-border" />
+            {([null, ...FEATURE_STATUSES] as const).map((s) => (
+              <Button
+                key={s ?? 'all'}
+                size="sm"
+                variant={filter === s ? 'default' : 'outline'}
+                onClick={() => setFilter(s)}
+              >
+                {s ? FEATURE_STATUS[s].label : 'All'}
+              </Button>
+            ))}
+          </div>
+
+          {isError && <p className="text-sm text-destructive">Could not load the requests.</p>}
+          {isLoading ? (
+            <div className="h-24 animate-pulse rounded-xl bg-muted" />
+          ) : !data.length ? (
+            <p className="rounded-xl border border-dashed border-indigo-200 bg-white/60 px-4 py-6 text-center text-sm text-muted-foreground">
+              {filter || type ? 'No requests match.' : 'No customer has sent a request yet.'}
+            </p>
+          ) : (
+            <ul className="flex flex-col gap-2">
+              {data.map((r) => (
+                <RequestRow key={r.id} request={r} />
+              ))}
+            </ul>
+          )}
+        </>
       )}
     </div>
   );
@@ -130,16 +137,28 @@ function RequestRow({ request: r }: { request: FeatureRequest }) {
   const [status, setStatus] = useState<FeatureStatus>(r.status);
   const [kind, setKind] = useState<FeatureType>(r.type);
   const [note, setNote] = useState(r.staffNote ?? '');
+  const [showPeople, setShowPeople] = useState(false);
   const dirty = status !== r.status || kind !== r.type || note.trim() !== (r.staffNote ?? '');
   const s = FEATURE_STATUS[r.status] ?? FEATURE_STATUS.OPEN;
   const t = FEATURE_TYPE[r.type] ?? FEATURE_TYPE.FEATURE;
-  const recording = r.liveSession?.mode === 'RECORD';
+  const first = r.customers[0];
+  const processing = r.videos.some((v) => v.status === 'PROCESSING');
+  const told = r.customers.filter((c) => c.notifiedAt && !c.notifyError).length;
+  const failed = r.customers.filter((c) => c.notifyError);
 
   const save = () => update.mutate({ id: r.id, status, type: kind, staffNote: note });
 
   return (
     <li className="rounded-xl border bg-white px-4 py-3 text-sm">
       <div className="flex flex-wrap items-center gap-2">
+        {r.queue && (
+          <span
+            className="font-semibold tabular-nums text-indigo-700"
+            title={r.queue.pinned ? 'Place in the queue (pinned by an admin)' : 'Place in the queue'}
+          >
+            #{r.queue.position}
+          </span>
+        )}
         <Badge variant="outline" className={cn('gap-1 px-1.5 py-0 text-[11px]', t.className)}>
           {r.type === 'BUG' ? <Bug className="size-3" /> : <Lightbulb className="size-3" />}
           {t.label}
@@ -148,27 +167,72 @@ function RequestRow({ request: r }: { request: FeatureRequest }) {
           {s.label}
         </Badge>
         <span className="font-medium">{r.summary}</span>
-        {recording && r.liveSession?.status === 'PROCESSING' && (
-          <span className="text-xs text-muted-foreground">video processing…</span>
-        )}
-        {r.liveSession?.hasVideo && <WatchButton request={r} />}
+        <Badge variant="outline" className="gap-1 border-indigo-200 bg-indigo-50 px-1.5 py-0 text-[11px] text-indigo-700">
+          <Users className="size-3" />
+          {r.people} {r.people === 1 ? 'person' : 'people'}
+        </Badge>
+        {processing && <span className="text-xs text-muted-foreground">video processing…</span>}
       </div>
       <div className="mt-1 flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
-        <Link to={`/admin/customers/${r.customer.id}`} className="font-medium text-foreground hover:underline">
-          {r.customer.name}
-        </Link>
-        <span>· {r.bookName ?? 'personal books'}</span>
-        <span>· {recording ? 'screen recording' : r.channel.toLowerCase()}</span>
-        {r.conversationId !== null && <span>· conversation #{r.conversationId}</span>}
+        {first && (
+          <>
+            <span>First asked by</span>
+            <Link to={`/admin/customers/${first.customer.id}`} className="font-medium text-foreground hover:underline">
+              {first.customer.name}
+            </Link>
+          </>
+        )}
+        {r.queue === null && <span>· not in the queue</span>}
         {r.updatedBy && <span>· last changed by {r.updatedBy}</span>}
       </div>
       <p className="mt-1 text-xs text-muted-foreground">{statusDates(r)}</p>
       <p className="mt-2 whitespace-pre-line text-muted-foreground">“{r.request}”</p>
-      {r.liveSession?.summary && !recording && (
-        <p className="mt-2 rounded-lg bg-indigo-50/60 px-3 py-2 text-xs text-indigo-950">
-          <span className="font-medium">Live session summary: </span>
-          {r.liveSession.summary}
-        </p>
+
+      {r.videos.length > 0 && (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {r.videos.map((v) => (
+            <WatchButton key={v.id} request={r} video={v} />
+          ))}
+        </div>
+      )}
+
+      <button
+        type="button"
+        onClick={() => setShowPeople((v) => !v)}
+        className="mt-2 flex items-center gap-1 text-xs font-medium text-indigo-700 hover:underline"
+      >
+        {showPeople ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
+        People who asked ({r.people})
+      </button>
+      {showPeople && (
+        <ul className="mt-1.5 flex flex-col gap-1.5 border-l-2 border-indigo-100 pl-3">
+          {r.customers.map((c) => (
+            <li key={c.id} className="text-xs">
+              <div className="flex flex-wrap items-center gap-x-1.5 text-muted-foreground">
+                <Link to={`/admin/customers/${c.customer.id}`} className="font-medium text-foreground hover:underline">
+                  {c.customer.name}
+                </Link>
+                <span>· {c.bookName ?? 'no book'}</span>
+                <span>· {c.channel === 'RECORD' ? 'screen recording' : c.channel.toLowerCase()}</span>
+                {c.conversationId !== null && <span>· conversation #{c.conversationId}</span>}
+                <span>· {fmtDateTime(c.createdAt)}</span>
+                {r.status === 'DONE' && (
+                  <span className={c.notifyError ? 'text-destructive' : undefined}>
+                    ·{' '}
+                    {c.notifyError
+                      ? `not told: ${c.notifyError}`
+                      : c.notifiedAt
+                        ? `told ${fmtDateTime(c.notifiedAt)}`
+                        : 'telling…'}
+                  </span>
+                )}
+              </div>
+              {c.request !== r.request && (
+                <p className="mt-0.5 whitespace-pre-line text-muted-foreground">“{c.request}”</p>
+              )}
+            </li>
+          ))}
+        </ul>
       )}
 
       <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-start">
@@ -199,7 +263,7 @@ function RequestRow({ request: r }: { request: FeatureRequest }) {
         <Textarea
           value={note}
           onChange={(e) => setNote(e.target.value)}
-          placeholder="Note to the customer (optional) — e.g. where to find it"
+          placeholder="Note to the customers (optional) — e.g. where to find it"
           rows={2}
           maxLength={2000}
           className="min-h-9 flex-1"
@@ -210,55 +274,61 @@ function RequestRow({ request: r }: { request: FeatureRequest }) {
       </div>
       {status === 'DONE' && r.status !== 'DONE' && (
         <p className="mt-1.5 text-xs text-emerald-700">
-          {r.type === 'BUG'
-            ? 'The customer will be told it is fixed once you save.'
-            : 'The customer will be told it is available once you save.'}
+          {r.people === 1 ? 'The customer' : `All ${r.people} customers`} will be told it is{' '}
+          {r.type === 'BUG' ? 'fixed' : 'available'} once you save.
         </p>
+      )}
+      {(status === 'DONE' || status === 'DECLINED') && r.queue && (
+        <p className="mt-1 text-xs text-muted-foreground">Saving takes it out of the queue.</p>
       )}
       {update.isError && <p className="mt-1.5 text-xs text-destructive">{update.error.message}</p>}
       {r.status === 'DONE' && (
-        <p className={cn('mt-1.5 text-xs', r.notifyError ? 'text-destructive' : 'text-muted-foreground')}>
-          {r.notifyError
-            ? `Could not tell the customer: ${r.notifyError}`
-            : r.notifiedAt
-              ? `Customer told ${fmtDateTime(r.notifiedAt)}.`
-              : 'Telling the customer…'}
+        <p className={cn('mt-1.5 text-xs', failed.length ? 'text-destructive' : 'text-muted-foreground')}>
+          {told} of {r.people} told
+          {failed.length > 0 && ` · ${failed.length} could not be told (see People who asked)`}
         </p>
       )}
     </li>
   );
 }
 
-const minutes = (sec: number | null) => (sec === null ? '' : `${Math.max(1, Math.round(sec / 60))} min`);
-
 /**
- * 2026-12-08: the live assistance session this request came out of — the customer's shared
- * tab, mouse and both voices, saved as one video by the customer API. Streamed from R2 with
- * Range, so it seeks.
+ * One request's video piece — the part of a customer's recording / live session where they
+ * asked for it (streamed from R2 with Range, so it seeks), with the whole recording beside it.
  */
-function WatchButton({ request: r }: { request: FeatureRequest }) {
+function WatchButton({ request: r, video: v }: { request: FeatureRequest; video: FeatureRequestVideo }) {
   const { token } = useAuth();
   const queryClient = useQueryClient();
-  const [open, setOpen] = useState(false);
-  const live = r.liveSession!;
-  // Opening the video marks a submitted request Viewed on the server — show it.
+  const [open, setOpen] = useState<'piece' | 'whole' | null>(null);
+  const live = v.session;
+  const span = v.endSec !== null ? `${clock(v.startSec)}–${clock(v.endSec)}` : '';
+  // Opening a video marks a submitted request Viewed on the server — show it.
   const onOpenChange = (next: boolean) => {
-    setOpen(next);
-    if (!next && r.status === 'OPEN') void queryClient.invalidateQueries({ queryKey: FEATURE_REQUESTS_KEY });
+    if (!next) {
+      setOpen(null);
+      if (r.status === 'OPEN') void queryClient.invalidateQueries({ queryKey: FEATURE_REQUESTS_KEY });
+    }
   };
+  if (!v.hasVideo)
+    return (
+      <span className="rounded-md border border-dashed px-2 py-1 text-xs text-muted-foreground">
+        {v.customer?.name ?? 'Video'}: {v.status === 'PROCESSING' ? 'processing…' : (v.error ?? 'no video')}
+      </span>
+    );
   return (
     <>
-      <Button size="sm" variant="outline" onClick={() => setOpen(true)} className="ml-auto h-7 gap-1.5">
-        <Video className="size-3.5" /> Watch {minutes(live.durationSec)}
+      <Button size="sm" variant="outline" onClick={() => setOpen('piece')} className="h-7 gap-1.5">
+        <Video className="size-3.5" /> {v.customer?.name ?? 'Video'}
+        {span && <span className="text-muted-foreground">· {span}</span>}
       </Button>
-      <Dialog open={open} onOpenChange={onOpenChange}>
+      <Dialog open={open !== null} onOpenChange={onOpenChange}>
         <DialogContent className="sm:max-w-4xl">
           <DialogHeader>
             <DialogTitle>{r.summary}</DialogTitle>
             <DialogDescription>
-              {live.mode === 'RECORD' ? 'Screen recording by' : 'Live session with'} {r.customer.name} ·{' '}
+              {live.mode === 'RECORD' ? 'Screen recording by' : 'Live session with'} {v.customer?.name ?? 'a customer'} ·{' '}
               {fmtDateTime(live.startedAt)}
-              {live.durationSec !== null && ` · ${minutes(live.durationSec)}`}
+              {open === 'piece' && span && ` · the part ${span}`}
               {live.mode === 'RECORD'
                 ? ' · their voice, no AI'
                 : live.voiceChannel === 'PHONE'
@@ -268,13 +338,21 @@ function WatchButton({ request: r }: { request: FeatureRequest }) {
           </DialogHeader>
           {open && token && (
             <video
+              key={open}
               controls
               autoPlay
               preload="metadata"
-              src={featureRequestVideoUrl(token, r.id)}
+              src={open === 'piece' ? requestVideoUrl(token, v.id) : sessionVideoUrl(token, live.id)}
               className="max-h-[70vh] w-full rounded-lg bg-black"
             />
           )}
+          <div className="flex flex-wrap items-center gap-2">
+            {live.hasVideo && (
+              <Button size="sm" variant="outline" onClick={() => setOpen(open === 'piece' ? 'whole' : 'piece')}>
+                {open === 'piece' ? 'Watch the whole recording' : 'Back to the part about this request'}
+              </Button>
+            )}
+          </div>
           {live.summary && <p className="text-sm text-muted-foreground">{live.summary}</p>}
         </DialogContent>
       </Dialog>

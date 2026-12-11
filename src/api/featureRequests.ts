@@ -8,19 +8,57 @@ export const FEATURE_STATUSES: FeatureStatus[] = ['OPEN', 'VIEWED', 'PLANNED', '
 export type FeatureType = 'BUG' | 'FEATURE';
 export const FEATURE_TYPES: FeatureType[] = ['BUG', 'FEATURE'];
 
-/** step12e: something a customer asked the AI for that the app does not do yet. */
-export interface FeatureRequest {
+/** step8: one customer who asked for a request — where, how, their own words. */
+export interface FeatureRequestAsker {
   id: number;
   customer: { id: number; name: string; email: string | null };
   bookName: string | null;
   conversationId: number | null;
   messageId: number | null;
   channel: string;
+  /** What THEY asked, in their own words. */
+  request: string;
+  createdAt: string;
+  /** Their "it's available now" message (sent by the customer API). */
+  notifiedAt: string | null;
+  notifyError: string | null;
+}
+
+/** step8: the piece of a customer's live session / screen recording that shows the request. */
+export interface FeatureRequestVideo {
+  id: number;
+  customer: { id: number; name: string } | null;
+  startSec: number;
+  endSec: number | null;
+  /** PROCESSING | DONE | FAILED */
+  status: string;
+  hasVideo: boolean;
+  error: string | null;
+  session: {
+    id: number;
+    /** AGENT (live assistance) | RECORD (a screen recording from the bug button, no AI). */
+    mode: string;
+    status: string;
+    startedAt: string;
+    durationSec: number | null;
+    summary: string | null;
+    voiceChannel: string;
+    hasVideo: boolean;
+  };
+}
+
+/**
+ * step12e: something customers asked for that the app does not do yet, or a bug. step8
+ * (2026-12-10): ONE row per bug / feature, shared by everyone who asked.
+ */
+export interface FeatureRequest {
+  id: number;
   type: FeatureType;
+  /** The first asker's words. */
   request: string;
   summary: string;
   status: FeatureStatus;
-  /** Shown to the customer. */
+  /** Shown to the customers. */
   staffNote: string | null;
   updatedBy: string | null;
   /** 2026-12-09: when each status was first reached (submitted = `createdAt`). */
@@ -28,28 +66,37 @@ export interface FeatureRequest {
   plannedAt: string | null;
   declinedAt: string | null;
   doneAt: string | null;
-  /** The "it's available now" message was sent (by the customer API). */
-  notifiedAt: string | null;
-  notifyError: string | null;
   createdAt: string;
   updatedAt: string;
-  /** 2026-12-08: the live assistance session (shared screen + voice) it came out of. */
-  liveSession: {
-    id: number;
-    status: string;
-    startedAt: string;
-    durationSec: number | null;
-    summary: string | null;
-    voiceChannel: string;
-    /** AGENT (live assistance) | RECORD (a screen recording from the bug button, no AI). */
-    mode: string;
-    hasVideo: boolean;
-  } | null;
+  /** How many people asked for it. */
+  people: number;
+  /** Its place in the queue; null = not queued (complete / declined). */
+  queue: { position: number; pinned: boolean } | null;
+  customers: FeatureRequestAsker[];
+  videos: FeatureRequestVideo[];
 }
 
-/** The session's video. Token in the query string — a <video> cannot send a header. */
-export function featureRequestVideoUrl(token: string, id: number): string {
-  return `/api/feature-requests/${id}/video?token=${encodeURIComponent(token)}`;
+/** step8: one row of the queue, first in line first. */
+export interface QueueEntry {
+  /** The request's id. */
+  id: number;
+  position: number;
+  pinned: boolean;
+  type: FeatureType;
+  summary: string;
+  status: FeatureStatus;
+  people: number;
+  createdAt: string;
+}
+
+/** One request's video piece. Token in the query string — a <video> cannot send a header. */
+export function requestVideoUrl(token: string, videoId: number): string {
+  return `/api/feature-requests/videos/${videoId}?token=${encodeURIComponent(token)}`;
+}
+
+/** The whole recording the pieces were cut from. */
+export function sessionVideoUrl(token: string, sessionId: number): string {
+  return `/api/feature-requests/sessions/${sessionId}/video?token=${encodeURIComponent(token)}`;
 }
 
 async function failure(res: Response, fallback: string): Promise<Error> {
@@ -62,10 +109,12 @@ export async function fetchFeatureRequests(
   token: string,
   status?: FeatureStatus,
   type?: FeatureType,
+  sort?: 'queue',
 ): Promise<FeatureRequest[]> {
   const params = new URLSearchParams();
   if (status) params.set('status', status);
   if (type) params.set('type', type);
+  if (sort) params.set('sort', sort);
   const qs = params.size ? `?${params}` : '';
   const res = await fetchWithAuth(token, `/api/feature-requests${qs}`, { headers: JSON_HEADERS });
   if (!res.ok) throw await failure(res, 'Failed to load the feature requests');
@@ -90,4 +139,30 @@ export async function updateFeatureRequest(
   });
   if (!res.ok) throw await failure(res, 'Failed to save the request');
   return res.json() as Promise<FeatureRequest>;
+}
+
+export async function fetchRequestQueue(token: string): Promise<QueueEntry[]> {
+  const res = await fetchWithAuth(token, '/api/feature-requests/queue', { headers: JSON_HEADERS });
+  if (!res.ok) throw await failure(res, 'Failed to load the queue');
+  return res.json() as Promise<QueueEntry[]>;
+}
+
+/** An admin's move: the request keeps this spot (1 = first). Answers the whole queue. */
+export async function pinRequest(token: string, requestId: number, position: number): Promise<QueueEntry[]> {
+  const res = await fetchWithAuth(token, `/api/feature-requests/queue/${requestId}/pin`, {
+    method: 'PATCH',
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ position }),
+  });
+  if (!res.ok) throw await failure(res, 'Failed to move the request');
+  return res.json() as Promise<QueueEntry[]>;
+}
+
+export async function unpinRequest(token: string, requestId: number): Promise<QueueEntry[]> {
+  const res = await fetchWithAuth(token, `/api/feature-requests/queue/${requestId}/pin`, {
+    method: 'DELETE',
+    headers: JSON_HEADERS,
+  });
+  if (!res.ok) throw await failure(res, 'Failed to unpin the request');
+  return res.json() as Promise<QueueEntry[]>;
 }
