@@ -330,7 +330,9 @@ function WatchButton({ request: r, video: v }: { request: FeatureRequest; video:
               {fmtDateTime(live.startedAt)}
               {open === 'piece' && span && ` · the part ${span}`}
               {live.mode === 'RECORD'
-                ? ' · their voice, no AI'
+                ? live.voiceChannel === 'PHONE'
+                  ? ' · their voice by phone, no AI'
+                  : ' · their voice, no AI'
                 : live.voiceChannel === 'PHONE'
                   ? ' · voice by phone'
                   : ' · voice in the browser'}
