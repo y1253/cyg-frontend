@@ -35,8 +35,10 @@ function errorText(error: unknown): string {
 }
 
 /**
- * The A2P 10DLC campaign line under a US or Canadian number, or null when there is
- * nothing to say (another country, or an older server that does not report the state).
+ * The A2P 10DLC campaign line under a US number, or null when there is nothing to say
+ * (another country, or an older server that does not report the state). 10DLC is US
+ * only: SignalWire refuses Canadian numbers, so a Canadian number shows no line even if
+ * its row still holds an old FAILED state (2026-12-13).
  *
  * The state is the provider's RAW order state — its vocabulary beyond `pending` is
  * undocumented — so anything unrecognised is shown verbatim rather than guessed at.
@@ -45,7 +47,7 @@ function campaignLine(
   country: string | null | undefined,
   state: string | null | undefined,
 ): { text: string; tone: 'muted' | 'ok' | 'error' } | null {
-  if (country !== 'US' && country !== 'CA') return null;
+  if (country !== 'US') return null;
   const s = (state ?? '').toLowerCase();
   if (s === '') return { text: '10DLC: queued for assignment', tone: 'muted' };
   if (s === 'failed') {
