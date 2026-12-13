@@ -24,6 +24,16 @@ export interface FeatureRequestAsker {
   /** 2026-12-12: the status they were last told about. */
   notifiedStatus: string | null;
   notifyError: string | null;
+  /** 2026-12-13: the files THEY attached to their ask. */
+  attachments: FeatureRequestFile[];
+}
+
+/** 2026-12-13: a file a customer attached to a request (stored in R2). */
+export interface FeatureRequestFile {
+  id: number;
+  filename: string;
+  mimeType: string;
+  sizeBytes: number;
 }
 
 /** step8: the piece of a customer's live session / screen recording that shows the request. */
@@ -97,6 +107,11 @@ export function requestVideoUrl(token: string, videoId: number): string {
 }
 
 /** The whole recording the pieces were cut from. */
+/** 2026-12-13: a customer's file, opened in a new tab (the session token rides in the query). */
+export function requestFileUrl(token: string, fileId: number): string {
+  return `/api/feature-requests/attachments/${fileId}?token=${encodeURIComponent(token)}`;
+}
+
 export function sessionVideoUrl(token: string, sessionId: number): string {
   return `/api/feature-requests/sessions/${sessionId}/video?token=${encodeURIComponent(token)}`;
 }

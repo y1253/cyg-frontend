@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { Bug, ChevronDown, ChevronRight, Lightbulb, ListOrdered, Users, Video } from 'lucide-react';
+import { Bug, ChevronDown, ChevronRight, Lightbulb, ListOrdered, Paperclip, Users, Video } from 'lucide-react';
 import {
   FEATURE_STATUSES,
   FEATURE_TYPES,
+  requestFileUrl,
   requestVideoUrl,
   sessionVideoUrl,
   type FeatureRequest,
@@ -21,6 +22,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/context/AuthContext';
 import { FEATURE_REQUESTS_KEY, useFeatureRequests, useUpdateFeatureRequest } from '@/hooks/useFeatureRequests';
 import { cn } from '@/lib/utils';
+import { formatBytes } from '@/components/Companies/message-utils';
 import { fmtDateTime } from '../customer-format';
 import { FEATURE_STATUS, FEATURE_TYPE, STATUS_ITEMS, TYPE_ITEMS } from './request-labels';
 import { RequestQueuePanel } from './RequestQueuePanel';
@@ -197,6 +199,8 @@ function RequestRow({ request: r }: { request: FeatureRequest }) {
         </div>
       )}
 
+      <RequestFiles request={r} />
+
       <button
         type="button"
         onClick={() => setShowPeople((v) => !v)}
@@ -230,6 +234,12 @@ function RequestRow({ request: r }: { request: FeatureRequest }) {
               </div>
               {c.request !== r.request && (
                 <p className="mt-0.5 whitespace-pre-line text-muted-foreground">“{c.request}”</p>
+              )}
+              {c.attachments.length > 0 && (
+                <p className="mt-0.5 text-muted-foreground">
+                  {c.attachments.length} {c.attachments.length === 1 ? 'file' : 'files'}:{' '}
+                  {c.attachments.map((a) => a.filename).join(', ')}
+                </p>
               )}
             </li>
           ))}
@@ -365,5 +375,34 @@ function WatchButton({ request: r, video: v }: { request: FeatureRequest; video:
         </DialogContent>
       </Dialog>
     </>
+  );
+}
+
+/**
+ * 2026-12-13: the files customers attached to their ask (documents, pictures …), each opened in a
+ * new tab. With several people on a request the chip says whose file it is.
+ */
+function RequestFiles({ request: r }: { request: FeatureRequest }) {
+  const { token } = useAuth();
+  const files = r.customers.flatMap((c) => c.attachments.map((a) => ({ ...a, from: c.customer.name })));
+  if (!files.length || !token) return null;
+  return (
+    <div className="mt-2 flex flex-wrap gap-1.5">
+      {files.map((f) => (
+        <a
+          key={f.id}
+          href={requestFileUrl(token, f.id)}
+          target="_blank"
+          rel="noreferrer"
+          title={`${f.filename} · ${formatBytes(f.sizeBytes)} · from ${f.from}`}
+          className="inline-flex max-w-64 items-center gap-1 rounded-md border bg-slate-50 px-2 py-0.5 text-xs hover:bg-slate-100"
+        >
+          <Paperclip className="size-3 shrink-0 text-muted-foreground" />
+          <span className="truncate">{f.filename}</span>
+          <span className="shrink-0 text-muted-foreground">{formatBytes(f.sizeBytes)}</span>
+          {r.people > 1 && <span className="shrink-0 text-muted-foreground">· {f.from}</span>}
+        </a>
+      ))}
+    </div>
   );
 }
