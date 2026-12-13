@@ -4,6 +4,7 @@ import { DashboardPage } from '../components/Dashboard/DashboardPage';
 import { UsersPage } from '../components/Users/UsersPage';
 import { UserDetailPage } from '../components/Users/UserDetailPage';
 import { ProfilePage } from '../components/Profile/ProfilePage';
+import { RequestsPage } from '../components/Requests/RequestsPage';
 import { CompanyDetailPage } from '../components/Companies/CompanyDetailPage';
 import { TasksPage } from '../components/Tasks/TasksPage';
 import { CompanySettingsPage } from '../components/CompanySettings/CompanySettingsPage';
@@ -88,6 +89,8 @@ export const router = createBrowserRouter([
           // Every role, so it sits OUTSIDE AdminRoute. Nothing on it is privileged:
           // the server takes the id from the JWT, so it can only ever be your own.
           { path: '/profile', element: <ProfilePage /> },
+          // 2026-12-13: every role — the page is scoped by the JWT (their own requests).
+          { path: '/building-together', element: <RequestsPage /> },
           {
             element: <AdminRoute />,
             children: [

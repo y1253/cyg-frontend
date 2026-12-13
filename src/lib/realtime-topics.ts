@@ -160,6 +160,10 @@ export function keysFor(event: RealtimeEvent): unknown[][] {
     // finished import may have switched the push on, and changed the customer's rules.
     case 'qbo-import':
       return perCompany('quickbooks', 'customer-rules');
+
+    // 2026-12-13: sent only to the staff on a request — their Building together list.
+    case 'feature-requests':
+      return [['staff-requests']];
   }
 
   // An unrecognised topic is a NEWER SERVER talking to an older bundle — this is an

@@ -5,6 +5,7 @@ import {
   ClipboardList,
   Globe,
   LayoutDashboard,
+  Lightbulb,
   LogOut,
   Menu,
   Settings,
@@ -22,6 +23,8 @@ import { MissedCallsIndicator } from '@/components/Layout/MissedCallsIndicator';
 import { SoftphoneStatus } from '@/components/Phone/SoftphoneStatus';
 import { ComposerRouteWatcher } from '@/components/Layout/ComposerRouteWatcher';
 import { SoftphoneProvider } from '@/context/SoftphoneContext';
+import { RecordProvider } from '@/components/Requests/RecordContext';
+import { ReportButton } from '@/components/Requests/ReportButton';
 
 /**
  * The navigation, declared ONCE.
@@ -38,6 +41,8 @@ interface NavItem {
   short: string;
   /** 'admin' = ADMIN or MANAGER; 'super' = ADMIN only. Mirrors router.tsx's guards. */
   tier?: 'admin' | 'super';
+  /** 2026-12-13: a side tab of the entry above it — indented under it in the sidebar and drawer. */
+  sub?: boolean;
 }
 
 const NAV_ITEMS: NavItem[] = [
@@ -46,6 +51,14 @@ const NAV_ITEMS: NavItem[] = [
     icon: <LayoutDashboard size={16} />,
     label: 'Dashboard',
     short: 'Dash',
+  },
+  // 2026-12-13: every role — their own bugs and suggestions (the bug button), under Dashboard.
+  {
+    to: '/building-together',
+    icon: <Lightbulb size={14} />,
+    label: 'Building together',
+    short: 'Ideas',
+    sub: true,
   },
   {
     to: '/admin/tasks',
@@ -123,8 +136,10 @@ function SideNavLink({
     variant === 'rail'
       ? 'flex h-14 flex-col items-center justify-center gap-0.5 rounded-md text-[9px] font-medium transition-colors'
       : variant === 'drawer'
-        ? 'flex h-11 items-center gap-3 rounded-md px-3 text-sm font-medium transition-colors'
-        : 'flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors';
+        ? `flex h-11 items-center gap-3 rounded-md text-sm font-medium transition-colors ${item.sub ? 'ml-4 border-l pl-3' : 'px-3'}`
+        : item.sub
+          ? 'ml-4 flex items-center gap-2 rounded-md border-l px-3 py-1.5 text-[13px] font-medium transition-colors'
+          : 'flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors';
 
   return (
     <NavLink
@@ -167,7 +182,11 @@ export function AppLayout() {
           alive while the user navigates between companies — only the <Outlet /> below
           is swapped. */}
       <SoftphoneProvider>
-        <AppShell />
+        {/* 2026-12-13: the bug button's screen recording, on every page. */}
+        <RecordProvider>
+          <AppShell />
+          <ReportButton />
+        </RecordProvider>
       </SoftphoneProvider>
     </NotificationProvider>
   );

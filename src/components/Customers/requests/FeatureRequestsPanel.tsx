@@ -41,6 +41,34 @@ function statusDates(r: FeatureRequest): string {
     .join(' · ');
 }
 
+/**
+ * 2026-12-13: who asked — a customer (their page) or a staff member (their user page, with a
+ * Staff badge; staff report from the internal app's bug button).
+ */
+function AskerName({ asker }: { asker: FeatureRequest['customers'][number] }) {
+  if (asker.customer)
+    return (
+      <Link to={`/admin/customers/${asker.customer.id}`} className="font-medium text-foreground hover:underline">
+        {asker.customer.name}
+      </Link>
+    );
+  if (!asker.user) return <span className="font-medium text-foreground">Someone</span>;
+  return (
+    <span className="inline-flex items-center gap-1">
+      <Link to={`/admin/users/${asker.user.id}`} className="font-medium text-foreground hover:underline">
+        {asker.user.name}
+      </Link>
+      <Badge variant="outline" className="border-teal-200 bg-teal-50 px-1 py-0 text-[10px] text-teal-700">
+        Staff
+      </Badge>
+    </span>
+  );
+}
+
+/** The name on a file / video: the customer's or the staff member's. */
+const askerName = (a: { customer: { name: string } | null; user: { name: string } | null }) =>
+  a.customer?.name ?? a.user?.name ?? 'Someone';
+
 /** 75 → "1:15". */
 const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
 
@@ -146,8 +174,10 @@ function RequestRow({ request: r }: { request: FeatureRequest }) {
   const first = r.customers[0];
   const processing = r.videos.some((v) => v.status === 'PROCESSING');
   // 2026-12-12: every status past Submitted is messaged — told = told about the CURRENT one.
-  const told = r.customers.filter((c) => c.notifiedStatus === r.status && !c.notifyError).length;
-  const failed = r.customers.filter((c) => c.notifyError);
+  // Staff are never messaged (they see it on Building together), so they are not counted.
+  const told = r.customers.filter((c) => c.customer && c.notifiedStatus === r.status && !c.notifyError).length;
+  const failed = r.customers.filter((c) => c.customer && c.notifyError);
+  const customersOn = r.customers.filter((c) => c.customer).length;
 
   const save = () => update.mutate({ id: r.id, status, type: kind, staffNote: note });
 
@@ -180,9 +210,7 @@ function RequestRow({ request: r }: { request: FeatureRequest }) {
         {first && (
           <>
             <span>First asked by</span>
-            <Link to={`/admin/customers/${first.customer.id}`} className="font-medium text-foreground hover:underline">
-              {first.customer.name}
-            </Link>
+            <AskerName asker={first} />
           </>
         )}
         {r.queue === null && <span>· not in the queue</span>}
@@ -214,14 +242,13 @@ function RequestRow({ request: r }: { request: FeatureRequest }) {
           {r.customers.map((c) => (
             <li key={c.id} className="text-xs">
               <div className="flex flex-wrap items-center gap-x-1.5 text-muted-foreground">
-                <Link to={`/admin/customers/${c.customer.id}`} className="font-medium text-foreground hover:underline">
-                  {c.customer.name}
-                </Link>
-                <span>· {c.bookName ?? 'no book'}</span>
+                <AskerName asker={c} />
+                {c.customer && <span>· {c.bookName ?? 'no book'}</span>}
                 <span>· {c.channel === 'RECORD' ? 'screen recording' : c.channel.toLowerCase()}</span>
                 {c.conversationId !== null && <span>· conversation #{c.conversationId}</span>}
                 <span>· {fmtDateTime(c.createdAt)}</span>
-                {r.status !== 'OPEN' && (
+                {!c.customer && <span>· sees it on Building together</span>}
+                {r.status !== 'OPEN' && c.customer && (
                   <span className={c.notifyError ? 'text-destructive' : undefined}>
                     ·{' '}
                     {c.notifyError
@@ -283,9 +310,9 @@ function RequestRow({ request: r }: { request: FeatureRequest }) {
           {update.isPending ? 'Saving…' : 'Save'}
         </Button>
       </div>
-      {status !== r.status && status !== 'OPEN' && (
+      {status !== r.status && status !== 'OPEN' && customersOn > 0 && (
         <p className="mt-1.5 text-xs text-emerald-700">
-          {r.people === 1 ? 'The customer' : `All ${r.people} customers`} will be told it is{' '}
+          {customersOn === 1 ? 'The customer' : `All ${customersOn} customers`} will be told it is{' '}
           {status === 'DONE'
             ? r.type === 'BUG'
               ? 'fixed'
@@ -298,9 +325,9 @@ function RequestRow({ request: r }: { request: FeatureRequest }) {
         <p className="mt-1 text-xs text-muted-foreground">Saving takes it out of the queue.</p>
       )}
       {update.isError && <p className="mt-1.5 text-xs text-destructive">{update.error.message}</p>}
-      {r.status !== 'OPEN' && (
+      {r.status !== 'OPEN' && customersOn > 0 && (
         <p className={cn('mt-1.5 text-xs', failed.length ? 'text-destructive' : 'text-muted-foreground')}>
-          {told} of {r.people} told
+          {told} of {customersOn} told
           {failed.length > 0 && ` · ${failed.length} could not be told (see People who asked)`}
         </p>
       )}
@@ -328,13 +355,13 @@ function WatchButton({ request: r, video: v }: { request: FeatureRequest; video:
   if (!v.hasVideo)
     return (
       <span className="rounded-md border border-dashed px-2 py-1 text-xs text-muted-foreground">
-        {v.customer?.name ?? 'Video'}: {v.status === 'PROCESSING' ? 'processing…' : (v.error ?? 'no video')}
+        {v.customer || v.user ? askerName(v) : 'Video'}: {v.status === 'PROCESSING' ? 'processing…' : (v.error ?? 'no video')}
       </span>
     );
   return (
     <>
       <Button size="sm" variant="outline" onClick={() => setOpen('piece')} className="h-7 gap-1.5">
-        <Video className="size-3.5" /> {v.customer?.name ?? 'Video'}
+        <Video className="size-3.5" /> {v.customer || v.user ? askerName(v) : 'Video'}
         {span && <span className="text-muted-foreground">· {span}</span>}
       </Button>
       <Dialog open={open !== null} onOpenChange={onOpenChange}>
@@ -342,7 +369,7 @@ function WatchButton({ request: r, video: v }: { request: FeatureRequest; video:
           <DialogHeader>
             <DialogTitle>{r.summary}</DialogTitle>
             <DialogDescription>
-              {live.mode === 'RECORD' ? 'Screen recording by' : 'Live session with'} {v.customer?.name ?? 'a customer'} ·{' '}
+              {live.mode === 'RECORD' ? 'Screen recording by' : 'Live session with'} {v.customer || v.user ? askerName(v) : 'a customer'} ·{' '}
               {fmtDateTime(live.startedAt)}
               {open === 'piece' && span && ` · the part ${span}`}
               {live.mode === 'RECORD'
@@ -384,7 +411,7 @@ function WatchButton({ request: r, video: v }: { request: FeatureRequest; video:
  */
 function RequestFiles({ request: r }: { request: FeatureRequest }) {
   const { token } = useAuth();
-  const files = r.customers.flatMap((c) => c.attachments.map((a) => ({ ...a, from: c.customer.name })));
+  const files = r.customers.flatMap((c) => c.attachments.map((a) => ({ ...a, from: askerName(c) })));
   if (!files.length || !token) return null;
   return (
     <div className="mt-2 flex flex-wrap gap-1.5">

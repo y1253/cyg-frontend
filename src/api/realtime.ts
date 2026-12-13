@@ -35,6 +35,8 @@ export const REALTIME_TOPICS = [
   'agent-notify',
   /** step11.md (2026-11-25): the QuickBooks import's state — carries the popup's snapshot. */
   'qbo-import',
+  /** 2026-12-13: one of this user's bugs / suggestions moved (Building together). */
+  'feature-requests',
 ] as const;
 
 export type RealtimeTopic = (typeof REALTIME_TOPICS)[number];

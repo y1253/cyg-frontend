@@ -11,7 +11,10 @@ export const FEATURE_TYPES: FeatureType[] = ['BUG', 'FEATURE'];
 /** step8: one customer who asked for a request — where, how, their own words. */
 export interface FeatureRequestAsker {
   id: number;
-  customer: { id: number; name: string; email: string | null };
+  /** The customer who asked — null for a staff member's ask (`user`). */
+  customer: { id: number; name: string; email: string | null } | null;
+  /** 2026-12-13: the staff member who asked (the internal app's bug button), else null. */
+  user: { id: number; name: string; email: string } | null;
   bookName: string | null;
   conversationId: number | null;
   messageId: number | null;
@@ -40,6 +43,8 @@ export interface FeatureRequestFile {
 export interface FeatureRequestVideo {
   id: number;
   customer: { id: number; name: string } | null;
+  /** 2026-12-13: a staff member's recording, else null. */
+  user: { id: number; name: string } | null;
   startSec: number;
   endSec: number | null;
   /** PROCESSING | DONE | FAILED */
