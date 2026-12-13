@@ -155,7 +155,7 @@ export const PURPOSE_LABEL: Record<string, string> = {
   CONTACT_RELAY: 'Contact replies relayed',
   INTAKE: 'Received from the customer',
   STRONG_AI: 'Strong AI follow-ups',
-  FEATURE_DONE: 'Feature request done',
+  FEATURE_DONE: 'Feature request update',
   BANK_ALERT: 'Bank transaction alerts',
   WELCOME: 'Welcome texts (chat bubble)',
   USAGE_LIMIT: 'Usage limit notice',

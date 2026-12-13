@@ -19,8 +19,10 @@ export interface FeatureRequestAsker {
   /** What THEY asked, in their own words. */
   request: string;
   createdAt: string;
-  /** Their "it's available now" message (sent by the customer API). */
+  /** When their last status message went out (sent by the customer API). */
   notifiedAt: string | null;
+  /** 2026-12-12: the status they were last told about. */
+  notifiedStatus: string | null;
   notifyError: string | null;
 }
 

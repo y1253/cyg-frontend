@@ -143,7 +143,8 @@ function RequestRow({ request: r }: { request: FeatureRequest }) {
   const t = FEATURE_TYPE[r.type] ?? FEATURE_TYPE.FEATURE;
   const first = r.customers[0];
   const processing = r.videos.some((v) => v.status === 'PROCESSING');
-  const told = r.customers.filter((c) => c.notifiedAt && !c.notifyError).length;
+  // 2026-12-12: every status past Submitted is messaged — told = told about the CURRENT one.
+  const told = r.customers.filter((c) => c.notifiedStatus === r.status && !c.notifyError).length;
   const failed = r.customers.filter((c) => c.notifyError);
 
   const save = () => update.mutate({ id: r.id, status, type: kind, staffNote: note });
@@ -216,12 +217,12 @@ function RequestRow({ request: r }: { request: FeatureRequest }) {
                 <span>· {c.channel === 'RECORD' ? 'screen recording' : c.channel.toLowerCase()}</span>
                 {c.conversationId !== null && <span>· conversation #{c.conversationId}</span>}
                 <span>· {fmtDateTime(c.createdAt)}</span>
-                {r.status === 'DONE' && (
+                {r.status !== 'OPEN' && (
                   <span className={c.notifyError ? 'text-destructive' : undefined}>
                     ·{' '}
                     {c.notifyError
                       ? `not told: ${c.notifyError}`
-                      : c.notifiedAt
+                      : c.notifiedStatus === r.status && c.notifiedAt
                         ? `told ${fmtDateTime(c.notifiedAt)}`
                         : 'telling…'}
                   </span>
@@ -272,17 +273,22 @@ function RequestRow({ request: r }: { request: FeatureRequest }) {
           {update.isPending ? 'Saving…' : 'Save'}
         </Button>
       </div>
-      {status === 'DONE' && r.status !== 'DONE' && (
+      {status !== r.status && status !== 'OPEN' && (
         <p className="mt-1.5 text-xs text-emerald-700">
           {r.people === 1 ? 'The customer' : `All ${r.people} customers`} will be told it is{' '}
-          {r.type === 'BUG' ? 'fixed' : 'available'} once you save.
+          {status === 'DONE'
+            ? r.type === 'BUG'
+              ? 'fixed'
+              : 'available'
+            : (FEATURE_STATUS[status]?.label ?? status).toLowerCase()}{' '}
+          once you save.
         </p>
       )}
       {(status === 'DONE' || status === 'DECLINED') && r.queue && (
         <p className="mt-1 text-xs text-muted-foreground">Saving takes it out of the queue.</p>
       )}
       {update.isError && <p className="mt-1.5 text-xs text-destructive">{update.error.message}</p>}
-      {r.status === 'DONE' && (
+      {r.status !== 'OPEN' && (
         <p className={cn('mt-1.5 text-xs', failed.length ? 'text-destructive' : 'text-muted-foreground')}>
           {told} of {r.people} told
           {failed.length > 0 && ` · ${failed.length} could not be told (see People who asked)`}
