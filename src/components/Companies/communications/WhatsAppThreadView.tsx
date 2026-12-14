@@ -54,6 +54,7 @@ import { TranslateControl } from './TranslatePanel';
 import { VoiceTranscript } from './VoiceTranscript';
 import { countMarkableUpTo } from './complete-until';
 import type { CompleteTarget, ItemKind } from './types';
+import { StickyCommsBar } from './StickyCommsBar';
 
 /**
  * One WhatsApp conversation, frozen at the message that was clicked.
@@ -447,7 +448,7 @@ export function WhatsAppThreadView({
   return (
     <div className="flex flex-col gap-4">
       {/* Header */}
-      <div className="flex items-center justify-between gap-2 flex-wrap">
+      <StickyCommsBar className="flex items-center justify-between gap-2 flex-wrap pb-2 border-b">
         <div className="flex items-center gap-2">
           <Button size="sm" variant="ghost" onClick={onClose} className="gap-1">
             <ArrowLeft size={14} /> Back
@@ -506,7 +507,7 @@ export function WhatsAppThreadView({
             </Button>
           )}
         </div>
-      </div>
+      </StickyCommsBar>
 
       {/* Conversation */}
       <Card className="p-4">

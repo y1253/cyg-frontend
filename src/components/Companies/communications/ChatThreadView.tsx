@@ -22,6 +22,7 @@ import { countMarkableUpTo } from './complete-until';
 import { buildChatPrintHtml } from './print-html';
 import { htmlToChatMarkdown } from './chat-markdown';
 import type { CompleteTarget, QuoteTarget } from './types';
+import { StickyCommsBar } from './StickyCommsBar';
 
 /**
  * A chat conversation, frozen at the message the user opened.
@@ -276,14 +277,14 @@ export function ChatThreadView({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="sticky top-0 z-20 -mx-6 -mt-5 px-6 pt-5 pb-2 bg-background/95 backdrop-blur-sm">
+      <StickyCommsBar className="pb-2 border-b">
         <button
           className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground w-fit"
           onClick={onClose}
         >
           <ArrowLeft size={14} /> Back
         </button>
-      </div>
+      </StickyCommsBar>
       <div className="flex flex-col gap-3">
         {/* Header */}
         <div className="flex items-center justify-between gap-2 flex-wrap">

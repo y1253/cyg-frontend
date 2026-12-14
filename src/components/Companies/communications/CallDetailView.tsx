@@ -18,6 +18,7 @@ import {
   isImplicitlyRead,
 } from './types';
 import type { CompleteTarget, ItemKind } from './types';
+import { StickyCommsBar } from './StickyCommsBar';
 
 function duration(totalSec: number): string {
   if (totalSec <= 0) return '0s';
@@ -106,7 +107,7 @@ export function CallDetailView({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between gap-2 flex-wrap">
+      <StickyCommsBar className="flex items-center justify-between gap-2 flex-wrap pb-2 border-b">
         <div className="flex items-center gap-2">
           <Button size="sm" variant="ghost" onClick={onClose} className="gap-1">
             <ArrowLeft size={14} /> Back
@@ -166,7 +167,7 @@ export function CallDetailView({
             {call?.isCompleted ? 'Completed' : 'Mark complete'}
           </Button>
         </div>
-      </div>
+      </StickyCommsBar>
 
       <Card className="p-6 flex flex-col gap-5">
         <div className="flex items-center gap-3">

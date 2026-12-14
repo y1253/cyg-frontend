@@ -50,6 +50,7 @@ import { smsBudget, threadPolishContext } from './polish-budget';
 import { DictateButton } from '../DictateButton';
 import { buildSmsReplyBody, smsQuoteCost, smsReplyBudget } from './sms-reply';
 import { countMarkableUpTo } from './complete-until';
+import { StickyCommsBar } from './StickyCommsBar';
 
 /**
  * A GSM-7 message fits 160 characters, 153 once it is split across segments; any
@@ -413,7 +414,7 @@ export function SmsThreadView({
   return (
     <div className="flex flex-col gap-4">
       {/* Header */}
-      <div className="flex items-center justify-between gap-2 flex-wrap">
+      <StickyCommsBar className="flex items-center justify-between gap-2 flex-wrap pb-2 border-b">
         <div className="flex items-center gap-2">
           <Button size="sm" variant="ghost" onClick={onClose} className="gap-1">
             <ArrowLeft size={14} /> Back
@@ -480,7 +481,7 @@ export function SmsThreadView({
             </Button>
           )}
         </div>
-      </div>
+      </StickyCommsBar>
 
       {/* Conversation */}
       <Card className="p-4">

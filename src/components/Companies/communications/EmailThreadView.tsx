@@ -573,7 +573,7 @@ export function EmailThreadView({
     // Fills the tab's scroll container exactly, so the toolbar sits outside the
     // scroll box and can never overlap the email at any scroll position.
     <div className="flex flex-col h-full min-h-0">
-      <div className="shrink-0 -mx-6 -mt-5 px-6 pt-5 pb-3 bg-background border-b flex flex-wrap items-center gap-2">
+      <div className="shrink-0 -mx-4 -mt-4 px-4 pt-4 sm:-mx-6 sm:-mt-5 sm:px-6 sm:pt-5 pb-3 bg-background border-b flex flex-wrap items-center gap-2">
         <button
           className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground shrink-0"
           onClick={onClose}

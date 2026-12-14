@@ -20,6 +20,7 @@ import { fmtDateTime, fmtPeriod } from '@/components/Customers/customer-format';
 import { formatBytes } from '../message-utils';
 import { FileDateFilter, fileDateRangeLabel } from './FileDateFilter';
 import { FolderTabs } from './FolderTabs';
+import { StickyCommsBar } from './StickyCommsBar';
 
 /** How a row's bytes are reached. */
 type Opener =
@@ -363,13 +364,15 @@ export function CompanyFilesPanel({
 
   return (
     <div className="flex flex-col gap-4">
-      <FolderTabs
-        account={account}
-        selectedLabel={selectedLabel}
-        onSelectFolder={onSelectFolder}
-        unreadCount={unreadCount}
-        uncompletedCount={uncompletedCount}
-      />
+      <StickyCommsBar autoHide>
+        <FolderTabs
+          account={account}
+          selectedLabel={selectedLabel}
+          onSelectFolder={onSelectFolder}
+          unreadCount={unreadCount}
+          uncompletedCount={uncompletedCount}
+        />
+      </StickyCommsBar>
 
       <p className="text-sm text-muted-foreground">
         Every file sent or received by email, chat, WhatsApp and text, plus what the client

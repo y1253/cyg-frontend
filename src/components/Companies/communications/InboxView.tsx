@@ -25,6 +25,7 @@ import {
   type CompleteTarget, type KindFilter, type UnifiedItem,
 } from './types';
 import { FolderTabs } from './FolderTabs';
+import { StickyCommsBar } from './StickyCommsBar';
 import { AdvancedSearchPanel } from './AdvancedSearchPanel';
 import type { SearchFilters } from './search-filters';
 
@@ -312,6 +313,9 @@ export function InboxView({
         onDismissConnect={onDismissConnect}
       />
 
+      {/* Folder strip + search + bulk bar: hides while scrolling down, back on any
+          scroll up. */}
+      <StickyCommsBar autoHide className="flex flex-col gap-3 pb-3">
       <FolderTabs
         account={account}
         selectedLabel={selectedLabel}
@@ -426,6 +430,7 @@ export function InboxView({
           </div>
         </div>
       )}
+      </StickyCommsBar>
 
       {/* Message list */}
       {isLoading ? (

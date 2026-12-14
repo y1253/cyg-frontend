@@ -10,6 +10,7 @@ import {
 import { formatE164 } from '@/lib/phone';
 import type { Contact, ContactInput } from '@/api/contacts';
 import { FolderTabs } from './FolderTabs';
+import { StickyCommsBar } from './StickyCommsBar';
 import { ContactEditDialog } from './ContactEditDialog';
 
 /**
@@ -84,13 +85,15 @@ export function ContactsPanel({
 
   return (
     <>
-      <FolderTabs
-        account={account}
-        selectedLabel={selectedLabel}
-        onSelectFolder={onSelectFolder}
-        unreadCount={unreadCount}
-        uncompletedCount={uncompletedCount}
-      />
+      <StickyCommsBar autoHide>
+        <FolderTabs
+          account={account}
+          selectedLabel={selectedLabel}
+          onSelectFolder={onSelectFolder}
+          unreadCount={unreadCount}
+          uncompletedCount={uncompletedCount}
+        />
+      </StickyCommsBar>
 
       <div className="flex items-center gap-2">
         <div className="flex-1">
