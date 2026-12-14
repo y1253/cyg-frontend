@@ -27,6 +27,8 @@ export interface FeatureRequestAsker {
   /** 2026-12-12: the status they were last told about. */
   notifiedStatus: string | null;
   notifyError: string | null;
+  /** 2026-12-13: how they chose to hear about it — CALL / SMS / EMAIL; null = their account's choice. */
+  contactMethod: string | null;
   /** 2026-12-13: the files THEY attached to their ask. */
   attachments: FeatureRequestFile[];
 }

@@ -27,6 +27,9 @@ import { fmtDateTime } from '../customer-format';
 import { FEATURE_STATUS, FEATURE_TYPE, STATUS_ITEMS, TYPE_ITEMS } from './request-labels';
 import { RequestQueuePanel } from './RequestQueuePanel';
 
+/** 2026-12-13: how a customer chose to hear about one request (Building together). */
+const CONTACT_LABEL: Record<string, string> = { CALL: 'phone call', SMS: 'text', EMAIL: 'email' };
+
 /** "Submitted Dec 9 · Viewed Dec 10 · Complete Dec 12" — each status's first date. */
 function statusDates(r: FeatureRequest): string {
   return [
@@ -248,6 +251,9 @@ function RequestRow({ request: r }: { request: FeatureRequest }) {
                 {c.conversationId !== null && <span>· conversation #{c.conversationId}</span>}
                 <span>· {fmtDateTime(c.createdAt)}</span>
                 {!c.customer && <span>· sees it on Building together</span>}
+                {c.customer && r.status !== 'DONE' && r.status !== 'DECLINED' && (
+                  <span>· updates by {c.contactMethod ? CONTACT_LABEL[c.contactMethod] ?? c.contactMethod : 'their default'}</span>
+                )}
                 {r.status !== 'OPEN' && c.customer && (
                   <span className={c.notifyError ? 'text-destructive' : undefined}>
                     ·{' '}

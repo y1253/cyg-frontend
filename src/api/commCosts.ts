@@ -167,6 +167,7 @@ export const PURPOSE_LABEL: Record<string, string> = {
   ACCOUNT_STATUS: 'Scheduled call: account status',
   FINANCIAL_REPORT: 'Scheduled call: financial report',
   THIRD_PARTY: 'AI called a contact',
+  REQUEST_UPDATE: 'Feature request update call',
 };
 
 export const PRICE_FIELD_LABEL: Record<ProviderPriceField, { label: string; unit: string }> = {

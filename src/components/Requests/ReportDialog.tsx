@@ -1,6 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Bug, Lightbulb, Loader2, MonitorPlay, PencilLine } from 'lucide-react';
 import type { FeatureType } from '@/api/featureRequests';
+import { DictateButton } from '@/components/Companies/DictateButton';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -145,6 +146,13 @@ function ReportForm({ initialType, onDone }: { initialType: FeatureType; onDone:
                   const picked = acceptRequestFiles(Array.from(e.clipboardData.files), files.length).files;
                   if (picked.length) setFiles([...files, ...picked]);
                 }}
+              />
+              {/* Say it instead of typing it — the words land in the details. */}
+              <DictateButton
+                disabled={create.isPending}
+                onText={(text) =>
+                  setDetails((c) => (c.trim() ? `${c.trim()} ${text}` : text).slice(0, 4000))
+                }
               />
             </div>
             <NewRequestFiles files={files} onChange={setFiles} />
