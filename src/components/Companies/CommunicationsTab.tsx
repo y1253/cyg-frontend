@@ -236,13 +236,21 @@ export function CommunicationsTab({ companyId, isAdmin, assignedToMe, active }: 
           : isInboxLike
             ? 'INBOX'
             : selectedLabel;
-  const searchPlaceholder = isInboxLike
-    ? 'Search inbox…'
-    : `Search ${(FOLDERS.find((f) => f.id === selectedLabel)?.label ?? '').toLowerCase()}…`;
+  const searchPlaceholder =
+    selectedLabel === 'INBOX'
+      ? 'Search all mail…'
+      : isInboxLike
+        ? 'Search inbox…'
+        : `Search ${(FOLDERS.find((f) => f.id === selectedLabel)?.label ?? '').toLowerCase()}…`;
 
   // Search is server-side (Gmail `q`), so it covers the whole folder, not just
   // the pages loaded so far. Every folder has a search box.
   const activeSearch = searchQuery || undefined;
+  // The advanced panel is a search too. While one is on, only sources the server
+  // actually searched may be listed (queue bug #1): an unsearched calls / WhatsApp /
+  // chat stream padded the results AND, through the clamp, hid the older matches.
+  const structuredSearch = isStructuredSearch(filters);
+  const searching = !!activeSearch || structuredSearch;
 
   // Emails + chats are infinite queries; older pages load on scroll. Chats only
   // exist in the inbox, and searching them costs a server-side in-memory scan —
@@ -252,8 +260,15 @@ export function CommunicationsTab({ companyId, isAdmin, assignedToMe, active }: 
   // Outlook company on mount.
   // Advanced filters override the folder's own label when a mail scope is picked
   // ("All Mail", "Sent"…) — the server maps it onto the label both providers read.
-  const searchParams = filterParams(filters);
-  const searchKey = filterKey(filters);
+  // A search from the Inbox tab looks through ALL mail (minus spam / trash), like
+  // Gmail's own box: an older email that was archived is no longer in INBOX and could
+  // never match (queue bug #1). A scope picked in the panel still wins.
+  const searchFilters: SearchFilters =
+    selectedLabel === 'INBOX' && searching && filters.scope === 'inbox'
+      ? { ...filters, scope: 'all' }
+      : filters;
+  const searchParams = filterParams(searchFilters);
+  const searchKey = filterKey(searchFilters);
   const emailQuery = useGmailEmails(
     companyId,
     emailLabel,
@@ -272,8 +287,10 @@ export function CommunicationsTab({ companyId, isAdmin, assignedToMe, active }: 
     // A structured query is Gmail/Graph operator syntax. Chat search is a plain
     // substring scan over sender/space/text, so handing it one could only ever
     // produce garbage matches — search chats by free text alone.
-    isInboxLike && !isStructuredSearch(filters) ? activeSearch : undefined,
-    active && chatSupported && !filters.excludeChats,
+    isInboxLike && !structuredSearch ? activeSearch : undefined,
+    // Off for a structured search rather than run unsearched — every chat would
+    // otherwise show among the results.
+    active && chatSupported && !filters.excludeChats && !structuredSearch,
   );
 
   const { data: unreadData } = useGmailUnreadCount(companyId, account);
@@ -328,19 +345,21 @@ export function CommunicationsTab({ companyId, isAdmin, assignedToMe, active }: 
 
   const {
     emailItems, chatItems, phoneItems, whatsappItems, visibleItems, loadMoreRef,
-    emailHasNext, emailFetchingNext, anyFetchingNext, allExhausted,
+    emailHasNext, emailFetchingNext, anyFetchingNext, allExhausted, loaderStopped, loadOlder,
   } = useUnifiedInbox({
     emailQuery,
     chatQuery,
     phoneQuery,
-    phoneEnabled: !!supportNumber,
+    // Calls / texts and WhatsApp have no server-side search; an unsearched source
+    // would pad every result and pin the clamp above the older matches.
+    phoneEnabled: !!supportNumber && !searching,
     whatsappQuery,
-    // WhatsApp has no server-side search; an unsearched source would pad every result.
-    whatsappEnabled: !activeSearch,
+    whatsappEnabled: !searching,
     isInboxLike,
     isFilteredFolder,
     selectedLabel,
     activeSearch,
+    searching,
     filter,
     targetCount:
       selectedLabel === 'UNREAD'
@@ -1418,7 +1437,8 @@ export function CommunicationsTab({ companyId, isAdmin, assignedToMe, active }: 
     chatLoading: chatQuery.isLoading,
     // WhatsApp rides the phone flag: both are late-arriving sources the list must merge
     // behind rather than be wiped by.
-    phoneLoading: phoneQuery.isLoading || whatsappQuery.isLoading,
+    // Neither is listed while searching, so neither may hold the spinner up.
+    phoneLoading: !searching && (phoneQuery.isLoading || whatsappQuery.isLoading),
     loadedRowCount,
   });
 
@@ -1452,7 +1472,7 @@ export function CommunicationsTab({ companyId, isAdmin, assignedToMe, active }: 
         onFilterChange={setFilter}
         isInboxLike={isInboxLike}
         // Whether the inbox is currently narrowed by search/kind.
-        isFiltering={filter !== 'all' || activeSearch != null}
+        isFiltering={filter !== 'all' || searching}
         activeSearch={activeSearch}
         // See `showListSpinner`: the list is only replaced when there is nothing to
         // replace, so a late source (phone especially, gated behind the support-number
@@ -1463,8 +1483,8 @@ export function CommunicationsTab({ companyId, isAdmin, assignedToMe, active }: 
         // with a whole source still in flight.
         phoneLoading={
           isInboxLike &&
-          ((!!supportNumber && phoneQuery.isLoading) ||
-            (!activeSearch && whatsappQuery.isLoading))
+          !searching &&
+          ((!!supportNumber && phoneQuery.isLoading) || whatsappQuery.isLoading)
         }
         visibleItems={visibleItems}
         emailItems={emailItems}
@@ -1472,6 +1492,8 @@ export function CommunicationsTab({ companyId, isAdmin, assignedToMe, active }: 
         emailFetchingNext={emailFetchingNext}
         anyFetchingNext={anyFetchingNext}
         allExhausted={allExhausted}
+        loaderStopped={loaderStopped}
+        onLoadOlder={loadOlder}
         emailNeedsReconnect={!!emailFirst?.needsReconnect}
         chatNeedsReconnect={!!chatFirst?.needsReconnect}
         chatStatus={chatFirst?.chatStatus}

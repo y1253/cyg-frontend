@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { EmailSummary, ChatInboxMessage } from '@/api/gmail';
 import type { PhoneItem } from '@/api/phone';
 import type { WhatsAppItem } from '@/api/whatsapp';
@@ -8,6 +8,7 @@ import type { usePhoneTimeline } from '@/hooks/usePhoneTimeline';
 import type { useWhatsAppTimeline } from '@/hooks/useWhatsAppTimeline';
 import { dedupeById } from '../message-utils';
 import { clampSources } from './inbox-clamp';
+import { freshGuard, guardTripped, nextGuard, type FillGuard } from './fill-guard';
 import {
   getItemTimestamp,
   matchesKindFilter,
@@ -66,6 +67,7 @@ export function useUnifiedInbox({
   isFilteredFolder,
   selectedLabel,
   activeSearch,
+  searching,
   filter,
   targetCount,
   detailOpenKey,
@@ -86,6 +88,12 @@ export function useUnifiedInbox({
   isFilteredFolder: boolean;
   selectedLabel: string;
   activeSearch: string | undefined;
+  /**
+   * A search is on — the text box OR the advanced panel. Results are listed unclamped
+   * as they arrive: only searched sources are enabled then, and holding an older match
+   * back behind a pinning source is exactly what hid it (queue bug #1).
+   */
+  searching: boolean;
   filter: KindFilter;
   /** The badge total to page towards in a filtered folder. */
   targetCount: number | undefined;
@@ -211,11 +219,11 @@ export function useUnifiedInbox({
     //
     // Expressed as "no source can pin" rather than a second code path, so the sort and
     // the de-duplication of concerns stay in one place.
-    const forClamp = isFilteredFolder
+    const forClamp = isFilteredFolder || searching
       ? sources.map((s) => ({ ...s, hasNext: false }))
       : sources;
     return clampSources(forClamp, getItemTimestamp);
-  }, [isInboxLike, isFilteredFolder, sources]);
+  }, [isInboxLike, isFilteredFolder, searching, sources]);
 
   // Advance the PINNING source only (advancing another loads pages that stay
   // clamped out of view). Each successful page strictly lowers the cutoff, so the
@@ -237,18 +245,37 @@ export function useUnifiedInbox({
     for (const s of sources) if (advance(s)) return;
   }, [isInboxLike, clampSource, sources]);
 
-  // Runaway guard for the auto-fill loop: the observer re-fires while the sentinel
-  // stays inside rootMargin, so a bottomless pinning chat space (or a page that
-  // returns only duplicates so the tail can't move) could spin. Cap per burst and
-  // bail when the loaded count stalls; reset once the clamp is fully released.
-  const fillGuard = useRef({ lastTotal: -1, stalls: 0, fetches: 0 });
+  // Runaway guard for the auto-fill loop — see `fill-guard.ts`. Reset once the clamp
+  // is fully released, on a folder / search change, and whenever the sentinel leaves
+  // the view (the next scroll is a new burst). `loaderStopped` mirrors a tripped
+  // guard into state so the footer can offer "Load older messages".
+  //
+  // The stopped flag is keyed by the folder + search it tripped in, so a change of
+  // either hides the button by derivation instead of a setState inside an effect.
+  const fillGuard = useRef<FillGuard>(freshGuard());
+  const guardKey = `${selectedLabel}|${searching ? 1 : 0}|${activeSearch ?? ''}`;
+  const [stoppedKey, setStoppedKey] = useState<string | null>(null);
+  const resetGuard = useCallback(() => {
+    fillGuard.current = freshGuard();
+    setStoppedKey(null);
+  }, []);
   useEffect(() => {
-    if (hiddenCount === 0) fillGuard.current = { lastTotal: -1, stalls: 0, fetches: 0 };
+    if (hiddenCount === 0) fillGuard.current = freshGuard();
   }, [hiddenCount]);
+  useEffect(() => {
+    fillGuard.current = freshGuard();
+  }, [guardKey]);
+  const loaderStopped = stoppedKey === guardKey;
 
-  // Summed across EVERY source. Leave one out and the pages that only advance it look
-  // like stalls — two of those stop the observer and that source never pages again.
-  const loadedTotal = sources.reduce((n, s) => n + s.items.length, 0);
+  // PAGES summed across EVERY source, not rows: a searched chat page can match nothing
+  // and still move its cursor on — counting rows made that a "stall" and stopped the
+  // scroll for good. Leave a source out and the pages that only advance it look like
+  // stalls too.
+  const loadedPages =
+    (emailPages?.length ?? 0) +
+    (chatPages?.length ?? 0) +
+    (phoneEnabled ? (phonePages?.length ?? 0) : 0) +
+    (whatsappEnabled ? (whatsappPages?.length ?? 0) : 0);
   const anyFetchingNext = sources.some((s) => s.enabled && s.fetchingNext);
   const allExhausted = !sources.some((s) => s.enabled && s.hasNext);
 
@@ -268,18 +295,14 @@ export function useUnifiedInbox({
     const root = el.closest('.overflow-y-auto') as HTMLElement | null;
     const obs = new IntersectionObserver(
       ([entry]) => {
-        if (!entry.isIntersecting) return;
-        const g = fillGuard.current;
-        if (loadedTotal !== g.lastTotal) {
-          g.lastTotal = loadedTotal;
-          g.stalls = 0;
-        } else {
-          g.stalls++;
-        }
-        if (g.stalls >= 2) return; // pages returned no new rows (overlap) — stop
-        if (g.fetches >= 12) return; // per-burst cap
-        g.fetches++;
-        loadMore();
+        const { guard, load } = nextGuard(fillGuard.current, {
+          intersecting: entry.isIntersecting,
+          loadedPages,
+          busy: anyFetchingNext,
+        });
+        fillGuard.current = guard;
+        setStoppedKey(guardTripped(guard) ? guardKey : null);
+        if (load) loadMore();
       },
       { root, rootMargin: '400px' },
     );
@@ -290,7 +313,16 @@ export function useUnifiedInbox({
     // adding a source silently left it holding a stale `loadMore` that paged the
     // wrong stream forever. `flagKey` and `loadedTotal` fold every source into two
     // primitives, so the list is complete and stays complete.
-  }, [isInboxLike, selectedLabel, detailOpenKey, loadMore, flagKey, loadedTotal]);
+  }, [
+    isInboxLike, selectedLabel, detailOpenKey, loadMore, flagKey, loadedPages,
+    anyFetchingNext, guardKey,
+  ]);
+
+  // The footer's "Load older messages": a fresh burst started by hand.
+  const loadOlder = useCallback(() => {
+    resetGuard();
+    loadMore();
+  }, [resetGuard, loadMore]);
 
   // Apply the kind/state filter dropdown over the merged inbox. Search itself is
   // already applied server-side (Gmail `q` for email, text match for chat) — phone has
@@ -334,9 +366,9 @@ export function useUnifiedInbox({
   const autoFillGuard = useRef({ fetches: 0, lastMatched: -1, stalls: 0 });
   useEffect(() => {
     autoFillGuard.current = { fetches: 0, lastMatched: -1, stalls: 0 };
-  }, [selectedLabel, activeSearch]);
+  }, [selectedLabel, searching]);
   useEffect(() => {
-    if (!isFilteredFolder || activeSearch) return;
+    if (!isFilteredFolder || searching) return;
     if (targetCount == null || matchedCount >= targetCount) return;
     if (anyFetchingNext) return; // wait for the in-flight page
     if (allExhausted) return;
@@ -360,7 +392,7 @@ export function useUnifiedInbox({
     }
   }, [
     isFilteredFolder,
-    activeSearch,
+    searching,
     targetCount,
     matchedCount,
     anyFetchingNext,
@@ -379,5 +411,8 @@ export function useUnifiedInbox({
     emailFetchingNext,
     anyFetchingNext,
     allExhausted,
+    // A guard that stopped with older pages left — the footer offers the button.
+    loaderStopped: loaderStopped && !allExhausted && !anyFetchingNext,
+    loadOlder,
   };
 }

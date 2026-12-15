@@ -70,6 +70,8 @@ export function InboxView({
   emailFetchingNext,
   anyFetchingNext,
   allExhausted,
+  loaderStopped,
+  onLoadOlder,
   emailNeedsReconnect,
   chatNeedsReconnect,
   chatStatus,
@@ -135,6 +137,9 @@ export function InboxView({
   anyFetchingNext: boolean;
   /** Every source exhausted — drives "You're all caught up". */
   allExhausted: boolean;
+  /** The scroll loader gave up with older pages left (see `fill-guard.ts`). */
+  loaderStopped: boolean;
+  onLoadOlder: () => void;
   emailNeedsReconnect: boolean;
   chatNeedsReconnect: boolean;
   chatStatus: string | undefined;
@@ -486,6 +491,10 @@ export function InboxView({
             <span className="text-xs text-muted-foreground">
               Loading calls &amp; texts…
             </span>
+          ) : loaderStopped ? (
+            <Button variant="outline" size="sm" onClick={onLoadOlder}>
+              Load older messages
+            </Button>
           ) : (isInboxLike ? allExhausted : !emailHasNext) && rows.length > 0 ? (
             <span className="text-xs text-muted-foreground/70">You're all caught up</span>
           ) : null}
