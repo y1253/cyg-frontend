@@ -85,6 +85,7 @@ import type { CompanyLink } from '@/api/links';
 import type { CompanyNote } from '@/api/notes';
 import { CYCLE_TYPE_LABELS, DEFAULT_TIME_OF_DAY, timeOfDayLabel } from '@/lib/cycle';
 import { indexedSelectItems, selectItems } from '@/lib/select-items';
+import { DomainMailboxDialog } from './communications/DomainMailboxDialog';
 
 // ─── Global localStorage helpers ─────────────────────────────────────────────
 
@@ -2321,6 +2322,8 @@ export function CompanyDetailPage() {
   const [showBillingPw, setShowBillingPw] = useState(false);
   const [connectingGmail, setConnectingGmail] = useState(false);
   const [disconnectGmailConfirmOpen, setDisconnectGmailConfirmOpen] = useState(false);
+  // step8 (2026-12-15): the CYG address dialog (abc@email.cygfinance.com).
+  const [domainMailOpen, setDomainMailOpen] = useState(false);
 
   const { data: gmailAccount } = useGmailAccount(companyId);
   // Drives the read-only state of the manual Support Number field below.
@@ -3138,7 +3141,9 @@ export function CompanyDetailPage() {
                             {gmailAccount
                               ? gmailAccount.provider === 'MICROSOFT'
                                 ? 'Outlook'
-                                : 'Gmail'
+                                : gmailAccount.provider === 'DOMAIN'
+                                  ? 'CYG mail'
+                                  : 'Gmail'
                               : 'Email'}
                           </p>
                           {gmailAccount ? (
@@ -3146,6 +3151,16 @@ export function CompanyDetailPage() {
                               <Badge variant="outline" className="text-teal-700 border-teal-200 bg-teal-50 text-xs">
                                 {gmailAccount.emailAddress ?? gmailAccount.gmailAddress}
                               </Badge>
+                              {gmailAccount.provider === 'DOMAIN' && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-6 px-2 text-xs"
+                                  onClick={() => setDomainMailOpen(true)}
+                                >
+                                  Change
+                                </Button>
+                              )}
                               <Button
                                 size="sm"
                                 variant="outline"
@@ -3174,6 +3189,14 @@ export function CompanyDetailPage() {
                                 onClick={() => void handleConnectGmail('MICROSOFT')}
                               >
                                 {connectingGmail ? 'Opening…' : 'Connect Outlook'}
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-6 px-2 text-xs"
+                                onClick={() => setDomainMailOpen(true)}
+                              >
+                                CYG address
                               </Button>
                             </div>
                           )}
@@ -3438,18 +3461,31 @@ export function CompanyDetailPage() {
 
       <AddTaskDialog open={addTaskOpen} onOpenChange={setAddTaskOpen} companyId={companyId} />
 
+      <DomainMailboxDialog
+        open={domainMailOpen}
+        onOpenChange={setDomainMailOpen}
+        companyId={companyId}
+        currentAddress={gmailAccount?.emailAddress ?? gmailAccount?.gmailAddress ?? null}
+        currentProvider={gmailAccount?.provider ?? null}
+        defaultName={company?.businessName}
+      />
+
       {/* Disconnect Gmail confirmation */}
       <Dialog open={disconnectGmailConfirmOpen} onOpenChange={setDisconnectGmailConfirmOpen}>
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>
             <DialogTitle>
-              Disconnect {gmailAccount?.provider === 'MICROSOFT' ? 'Outlook' : 'Gmail'}?
+              {gmailAccount?.provider === 'DOMAIN'
+                ? 'Remove the CYG address?'
+                : `Disconnect ${gmailAccount?.provider === 'MICROSOFT' ? 'Outlook' : 'Gmail'}?`}
             </DialogTitle>
           </DialogHeader>
           <p className="text-sm text-muted-foreground">
             This will remove access to{' '}
-            <strong>{gmailAccount?.emailAddress ?? gmailAccount?.gmailAddress}</strong>. You can
-            reconnect anytime from the Billing section.
+            <strong>{gmailAccount?.emailAddress ?? gmailAccount?.gmailAddress}</strong>.{' '}
+            {gmailAccount?.provider === 'DOMAIN'
+              ? 'Mail sent to it stops arriving; the emails already received are kept and come back if the address is given again.'
+              : 'You can reconnect anytime from the Billing section.'}
           </p>
           <div className="flex justify-end gap-2 mt-4">
             <Button variant="outline" onClick={() => setDisconnectGmailConfirmOpen(false)}>

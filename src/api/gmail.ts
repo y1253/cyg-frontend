@@ -2,8 +2,9 @@ import { fetchWithAuth } from './client';
 
 const API = '/api';
 
-// A company connects EITHER Gmail (Google) OR Outlook (Microsoft) — never both.
-export type EmailProvider = 'GOOGLE' | 'MICROSOFT';
+// A company has ONE mailbox: Gmail (Google), Outlook (Microsoft) or — step8 (2026-12-15) —
+// DOMAIN, an address on our own domain (abc@email.cygfinance.com, SendGrid, email only).
+export type EmailProvider = 'GOOGLE' | 'MICROSOFT' | 'DOMAIN';
 
 // companyId → its connected provider, learned when the account is fetched. Lets
 // every request below route to `/api/gmail/*` or `/api/microsoft/*` from just the
@@ -25,9 +26,46 @@ export function clearCompanyProvider(companyId: number): void {
 // Exported so other per-company API modules (drafts.ts) route to the same provider
 // without each re-deriving it — there is one provider map and it lives here.
 export function base(companyId: number): string {
-  return providerByCompany.get(companyId) === 'MICROSOFT'
-    ? `${API}/microsoft`
-    : `${API}/gmail`;
+  const p = providerByCompany.get(companyId);
+  if (p === 'MICROSOFT') return `${API}/microsoft`;
+  if (p === 'DOMAIN') return `${API}/domain-mail`;
+  return `${API}/gmail`;
+}
+
+/** The domain a CYG mailbox address ends with (the server's DOMAIN_MAIL_DOMAIN). */
+export const CYG_MAIL_DOMAIN = 'email.cygfinance.com';
+
+/**
+ * step8 (2026-12-15), ADMIN: gives the company `<localPart>@email.cygfinance.com` (replaces a
+ * connected Gmail / Outlook). Throws the server's own sentence (taken / reserved / invalid).
+ */
+export async function assignDomainMailbox(
+  token: string,
+  companyId: number,
+  body: { localPart: string; displayName?: string },
+): Promise<GmailAccount> {
+  const res = await fetchWithAuth(
+    token,
+    `${API}/domain-mail/companies/${companyId}/mailbox`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    },
+  );
+  if (!res.ok) {
+    let msg = 'Could not save the address';
+    try {
+      const j = (await res.json()) as { message?: string | string[] };
+      if (j.message) msg = Array.isArray(j.message) ? j.message.join(' ') : j.message;
+    } catch {
+      /* not JSON */
+    }
+    throw new Error(msg);
+  }
+  const account = (await res.json()) as GmailAccount;
+  setCompanyProvider(companyId, 'DOMAIN');
+  return account;
 }
 
 // The auth-url/connect base for a provider not yet connected (chooser buttons).

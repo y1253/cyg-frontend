@@ -72,7 +72,7 @@ export function EmailThreadView({
   token: string | null;
   account: GmailAccount;
   accountAddress: string;
-  provider: 'GOOGLE' | 'MICROSOFT';
+  provider: 'GOOGLE' | 'MICROSOFT' | 'DOMAIN';
   active: boolean;
   /** False while the tab is hidden or an attachment preview is open. */
   pollEnabled: boolean;

@@ -194,13 +194,18 @@ export function CommunicationsTab({ companyId, isAdmin, assignedToMe, active }: 
   const providerLabels =
     provider === 'MICROSOFT'
       ? { name: 'Outlook', chat: 'Teams' }
-      : { name: 'Gmail', chat: 'Google Chat' };
+      : provider === 'DOMAIN'
+        ? { name: 'CYG mail', chat: 'Chat' }
+        : { name: 'Gmail', chat: 'Google Chat' };
   const accountAddress = account?.emailAddress ?? account?.gmailAddress ?? '';
   const cloudLabel = provider === 'MICROSOFT' ? 'OneDrive' : 'Drive';
   // Teams/Chat support. Personal Outlook accounts connect with mail-only scopes
   // (Microsoft Graph doesn't expose personal Teams), so hasChatScope is false —
   // suppress the chat query + banners entirely for them. Gmail always supports chat.
-  const chatSupported = provider !== 'MICROSOFT' || account?.hasChatScope !== false;
+  // step8 (2026-12-15): a CYG mailbox (our own domain) is email only — no chat at all.
+  const chatSupported =
+    provider !== 'DOMAIN' &&
+    (provider !== 'MICROSOFT' || account?.hasChatScope !== false);
   // INBOX, UNCOMPLETED and UNREAD all render the unified email+chat inbox.
   const isInboxLike = INBOX_TABS.includes(selectedLabel);
   // The one tab that is not a mail folder. It renders no messages and fetches nothing
@@ -1110,6 +1115,7 @@ export function CommunicationsTab({ companyId, isAdmin, assignedToMe, active }: 
           isAdmin={isAdmin}
           connecting={connecting}
           onConnect={(prov, kind) => void handleConnect(prov, kind)}
+          companyId={companyId}
         />
       </>
     );
