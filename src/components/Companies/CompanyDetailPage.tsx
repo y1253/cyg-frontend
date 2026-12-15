@@ -57,7 +57,7 @@ import { QuickBooksCard } from './QuickBooksCard';
 import { BankFeedsCard } from './BankFeedsCard';
 import { BankTransactionsSection } from './BankTransactionsSection';
 import { useTaskSchedules } from '@/hooks/useTaskSchedules';
-import { useDeleteTodo, useSetTodoCycle, useRemoveTodoCycle, useSnoozeTodo, useUnsnoozeTodo } from '@/hooks/useTodoActions';
+import { useDeleteTodo, useResolveAllOfTask, useSetTodoCycle, useRemoveTodoCycle, useSnoozeTodo, useUnsnoozeTodo } from '@/hooks/useTodoActions';
 import { useLinks, useCreateLink, useUpdateLink, useDeleteLink, useReorderLinks } from '@/hooks/useLinks';
 import { useNotes, useCreateNote, useUpdateNote, useDeleteNote } from '@/hooks/useNotes';
 import { useToggleSchedule, useUpdateSchedule, useToggleScheduleImportant, useUpdateScheduleUserNote, useDeleteSchedule } from '@/hooks/useTaskSchedules';
@@ -343,6 +343,8 @@ function TodoRow({
   onSetCycle,
   onRemoveCycle,
   onSnooze,
+  sameTaskOpenCount = 0,
+  onResolveAllOfTask,
   expandSignal,
 }: {
   todo: TodoItem;
@@ -357,6 +359,9 @@ function TodoRow({
   onSetCycle: (cycle: number) => void;
   onRemoveCycle: () => void;
   onSnooze: (days: number) => void;
+  /** Other OPEN todos of the same task in this company — offers "Complete all". */
+  sameTaskOpenCount?: number;
+  onResolveAllOfTask?: () => void;
   expandSignal?: { expanded: boolean; seq: number };
 }) {
   const [expanded, setExpanded] = useState(() => !getCollapsedTodoIds().has(todo.id));
@@ -413,6 +418,13 @@ function TodoRow({
     setCelebrating(true);
     setTimeout(() => setCelebrating(false), 1200);
     onToggle();
+    setConfirmResolve(false);
+  }
+
+  function doResolveAll() {
+    setCelebrating(true);
+    setTimeout(() => setCelebrating(false), 1200);
+    onResolveAllOfTask?.();
     setConfirmResolve(false);
   }
 
@@ -671,8 +683,22 @@ function TodoRow({
             )}
             .
           </p>
-          <div className="flex justify-end gap-2 mt-2">
+          {sameTaskOpenCount > 0 && onResolveAllOfTask && (
+            <p className="text-sm text-muted-foreground">
+              This task is open{' '}
+              <span className="font-semibold text-foreground">
+                {sameTaskOpenCount} more time{sameTaskOpenCount === 1 ? '' : 's'}
+              </span>{' '}
+              in this company.
+            </p>
+          )}
+          <div className="flex flex-wrap justify-end gap-2 mt-2">
             <Button variant="outline" size="sm" onClick={() => setConfirmResolve(false)}>Cancel</Button>
+            {sameTaskOpenCount > 0 && onResolveAllOfTask && (
+              <Button size="sm" variant="outline" className="border-teal-600 text-teal-700 hover:bg-teal-50" onClick={doResolveAll}>
+                Complete all ({sameTaskOpenCount + 1})
+              </Button>
+            )}
             <Button size="sm" className="bg-teal-600 hover:bg-teal-700 text-white" onClick={doResolve}>
               Mark Complete
             </Button>
@@ -2267,6 +2293,7 @@ export function CompanyDetailPage() {
   const permDeleteMutation = usePermanentDeleteCompany();
   const [showPermDeleteConfirm, setShowPermDeleteConfirm] = useState(false);
   const resolveMutation = useResolveTodo(companyId);
+  const resolveAllOfTaskMutation = useResolveAllOfTask(companyId);
   const deleteMutation = useDeleteTodo(companyId);
   const setCycleMutation = useSetTodoCycle(companyId);
   const removeCycleMutation = useRemoveTodoCycle(companyId);
@@ -2541,7 +2568,11 @@ export function CompanyDetailPage() {
       isAdmin,
       isImportant: sched?.isImportant ?? false,
       onToggle: () => resolveMutation.mutate(todo.id),
-      togglePending: resolveMutation.isPending,
+      togglePending: resolveMutation.isPending || resolveAllOfTaskMutation.isPending,
+      sameTaskOpenCount: (company?.todos ?? []).filter(
+        t => !t.resolved && t.id !== todo.id && t.task.id === todo.task.id,
+      ).length,
+      onResolveAllOfTask: () => resolveAllOfTaskMutation.mutate(todo.id),
       onDelete: () => deleteMutation.mutate(todo.id),
       onSetCycle: (cycle: number) => setCycleMutation.mutate({ id: todo.id, cycle }),
       onRemoveCycle: () => removeCycleMutation.mutate(todo.id),

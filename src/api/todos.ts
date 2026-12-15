@@ -22,6 +22,19 @@ export async function resolveTodo(token: string, id: number): Promise<ResolveRes
   return res.json() as Promise<ResolveResponse>;
 }
 
+/** Complete every open todo of this todo's task in its own company. */
+export async function resolveAllOfTask(token: string, id: number): Promise<{ resolved: number }> {
+  const res = await fetchWithAuth(token, `${API}/todos/${id}/resolve-all-of-task`, {
+    method: 'PATCH',
+    headers: JSON_HEADERS,
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { message?: string };
+    throw new Error(body.message ?? 'Failed to complete tasks');
+  }
+  return res.json() as Promise<{ resolved: number }>;
+}
+
 export async function deleteTodo(token: string, id: number): Promise<void> {
   const res = await fetchWithAuth(token, `${API}/todos/${id}`, {
     method: 'DELETE',
