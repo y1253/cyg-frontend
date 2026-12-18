@@ -1107,7 +1107,9 @@ export function InternalCommunicationsTab({ active }: Props) {
     return (
       <div
         key={m.id}
-        className={`group/msg border rounded-md overflow-hidden transition-opacity ${
+        // shrink-0: this card sits in a fixed-height flex column, and `overflow-hidden` lets a
+        // flex item shrink to nothing — opening Reply squeezed the email to one line (request #9).
+        className={`group/msg shrink-0 border rounded-md overflow-hidden transition-opacity ${
           isFuture ? 'opacity-50' : ''
         }`}
       >

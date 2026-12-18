@@ -102,7 +102,9 @@ export function ThreadMessage({
   return (
     <div
       className={[
-        'group/msg border rounded-md overflow-hidden transition-opacity',
+        // shrink-0: a flex item with overflow-hidden may shrink to nothing in a height-capped
+        // thread column (request #9 — the email squeezed to one line once Reply opened).
+        'group/msg shrink-0 border rounded-md overflow-hidden transition-opacity',
         isFuture ? 'opacity-50' : '',
         // Expanded-vs-collapsed was the ONLY thing marking the anchor here, which
         // says nothing at a glance in a thread with several cards open.

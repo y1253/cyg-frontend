@@ -139,7 +139,8 @@ export function SmsThreadView({
     action: UntilAction,
   ) => void;
 }) {
-  const { data, isLoading } = useSmsThread(companyId, peer, active);
+  const { data, isLoading, isError, error, refetch, hasOlder, loadingOlder, loadOlder } =
+    useSmsThread(companyId, peer, active);
   /**
    * The saved contact's name for this thread, read off whichever message carries it.
    *
@@ -212,6 +213,20 @@ export function SmsThreadView({
     // Pictures above the anchor may still be loading; keep it in view while they do.
     holdAnchor(anchorMsgId);
   }, [active, anchorMsgId, messages.length, holdAnchor]);
+
+  // 2026-12-18 (request #12): a message opened from the inbox may be older than the first
+  // page — load older pages until it is here (bounded, so a vanished id cannot loop).
+  const olderForAnchor = useRef(0);
+  useEffect(() => {
+    olderForAnchor.current = 0;
+  }, [anchorMsgId]);
+  useEffect(() => {
+    if (!anchorMsgId || isPendingId(anchorMsgId) || !data || loadingOlder || !hasOlder) return;
+    if (data.messages.some((m) => m.id === anchorMsgId)) return;
+    if (olderForAnchor.current >= 10) return;
+    olderForAnchor.current += 1;
+    void loadOlder();
+  }, [anchorMsgId, data, hasOlder, loadingOlder, loadOlder]);
 
   // Drives the "Back to message" affordance — only useful once it is off screen.
   //
@@ -487,12 +502,35 @@ export function SmsThreadView({
       <Card className="p-4">
         {isLoading ? (
           <p className="py-10 text-center text-sm text-muted-foreground">Loading…</p>
+        ) : isError && messages.length === 0 ? (
+          // 2026-12-18 (request #13): a failed load used to read "No messages with this
+          // number yet" — which is how a conversation that timed out looked empty.
+          <div className="flex flex-col items-center gap-2 py-10 text-center text-sm">
+            <p className="text-destructive">
+              Couldn't load this conversation{error instanceof Error ? `: ${error.message}` : '.'}
+            </p>
+            <Button variant="outline" size="sm" onClick={() => void refetch()}>
+              Try again
+            </Button>
+          </div>
         ) : messages.length === 0 ? (
           <p className="py-10 text-center text-sm text-muted-foreground">
             No messages with this number yet.
           </p>
         ) : (
           <div ref={listRef} className="flex flex-col gap-3">
+            {hasOlder && (
+              <div className="flex justify-center">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={loadingOlder}
+                  onClick={() => void loadOlder()}
+                >
+                  {loadingOlder ? 'Loading older messages…' : 'Load older messages'}
+                </Button>
+              </div>
+            )}
             {messages.map((m) => (
               <SmsBubble
                 key={m.id}

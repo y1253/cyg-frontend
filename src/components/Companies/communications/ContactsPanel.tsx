@@ -166,6 +166,17 @@ export function ContactsPanel({
                       · not matched to calls
                     </span>
                   )}
+                  {contact.phoneE164 && guessedNorthAmerican(contact.phone) && (
+                    // 2026-12-18 (request #13): a number saved without its country code is
+                    // read as US / Canada. A foreign contact then texts and calls a wrong
+                    // (but valid-looking) number and their conversation shows up empty.
+                    <span
+                      className="ml-1.5 text-amber-700"
+                      title="Saved without a country code, so it was read as a US / Canada number. If this contact is abroad, edit it and add + and the country code."
+                    >
+                      · read as US / Canada
+                    </span>
+                  )}
                   {contact.email && <span className="ml-1.5">· {contact.email}</span>}
                 </div>
                 {contact.note && (
@@ -196,7 +207,7 @@ export function ContactsPanel({
                       variant="ghost"
                       size="sm"
                       className="h-7 w-7 p-0 text-amber-700 hover:bg-amber-50"
-                      title={`Text ${contact.name}`}
+                      title={`Text ${contact.name} at ${formatE164(contact.phoneE164)}`}
                       onClick={() => onText(contact.phoneE164!)}
                     >
                       <MessageSquareText size={14} />
@@ -294,4 +305,10 @@ function ConfirmDelete({
       </div>
     </div>
   );
+}
+
+/** True when the saved number had no country code and was taken as +1 (`toE164`'s guess). */
+function guessedNorthAmerican(phone: string | null | undefined): boolean {
+  if (!phone || phone.trim().startsWith('+')) return false;
+  return phone.replace(/\D/g, '').length === 10;
 }

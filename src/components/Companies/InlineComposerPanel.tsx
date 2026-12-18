@@ -133,7 +133,7 @@ export function InlineComposerPanel({
     <div
       ref={formRef}
       {...drop.handlers}
-      className="relative border rounded-md p-4 flex flex-col gap-3 bg-muted/10"
+      className="relative shrink-0 border rounded-md p-4 flex flex-col gap-3 bg-muted/10"
     >
       {drop.isOver && <FileDropOverlay />}
       <div className="flex flex-col gap-0.5">

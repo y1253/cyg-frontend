@@ -304,8 +304,9 @@ export function EmailThreadView({
   // When a reply or forward form opens, scroll it into view (it mounts on the
   // flag flip, so the effect runs after it's in the DOM and the ref is populated).
   useEffect(() => {
-    if (replyOpen) replyFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    if (forward.open) forwardFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    // 'nearest', not 'center': centring the tall form pushed the message being answered off the top.
+    if (replyOpen) replyFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    if (forward.open) forwardFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }, [replyOpen, forward.open]);
 
   const toggleThreadMessage = (id: string) => {

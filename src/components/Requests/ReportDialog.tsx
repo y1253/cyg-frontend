@@ -56,11 +56,13 @@ function ReportForm({ initialType, onDone }: { initialType: FeatureType; onDone:
   const [details, setDetails] = useState('');
   const [files, setFiles] = useState<File[]>([]);
   const [recordError, setRecordError] = useState<string | null>(null);
+  const [dictating, setDictating] = useState(false);
   const bug = type === 'BUG';
 
   const send = (e: FormEvent) => {
     e.preventDefault();
-    if (!summary.trim()) return;
+    // A dictation still being written up would land after the dialog closed — wait for it.
+    if (!summary.trim() || dictating) return;
     create.mutate(
       { summary: summary.trim(), request: details.trim() || undefined, type, files },
       { onSuccess: onDone },
@@ -129,6 +131,13 @@ function ReportForm({ initialType, onDone }: { initialType: FeatureType; onDone:
                 placeholder={bug ? 'e.g. Marking a task complete does nothing' : 'e.g. Filter the dashboard by assignee'}
                 value={summary}
                 onChange={(e) => setSummary(e.target.value)}
+                // 2026-12-18 (request #8): Enter here used to SEND the request (a one-line field in
+                // a form) with the details still empty. It moves on to the details instead.
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+                  e.preventDefault();
+                  document.getElementById('report-details')?.focus();
+                }}
               />
             </div>
             <div className="grid gap-1.5">
@@ -150,6 +159,7 @@ function ReportForm({ initialType, onDone }: { initialType: FeatureType; onDone:
               {/* Say it instead of typing it — the words land in the details. */}
               <DictateButton
                 disabled={create.isPending}
+                onBusyChange={setDictating}
                 onText={(text) =>
                   setDetails((c) => (c.trim() ? `${c.trim()} ${text}` : text).slice(0, 4000))
                 }
@@ -166,9 +176,9 @@ function ReportForm({ initialType, onDone }: { initialType: FeatureType; onDone:
             <Button type="button" variant="outline" onClick={() => setWay(null)}>
               Back
             </Button>
-            <Button type="submit" disabled={create.isPending || !summary.trim()}>
-              {create.isPending && <Loader2 className="size-4 animate-spin" />}
-              Send request
+            <Button type="submit" disabled={create.isPending || dictating || !summary.trim()}>
+              {(create.isPending || dictating) && <Loader2 className="size-4 animate-spin" />}
+              {dictating ? 'Finishing dictation…' : 'Send request'}
             </Button>
           </DialogFooter>
         </form>

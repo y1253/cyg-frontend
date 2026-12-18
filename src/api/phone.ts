@@ -479,6 +479,9 @@ export interface SmsThreadResult {
   messages: SmsItem[];
   peer: string;
   supportNumber: string | null;
+  /** 2026-12-18: older messages exist — ask again with `before` = `nextCursor`. */
+  hasMore?: boolean;
+  nextCursor?: string | null;
 }
 
 export interface CallRecording {
@@ -542,15 +545,18 @@ export async function fetchPhoneTimeline(
   return res.json() as Promise<PhoneTimelineResult>;
 }
 
-/** The whole SMS conversation with one number, oldest first. */
+/** One page of the SMS conversation with one number (the newest, or before `before`), oldest first. */
 export async function fetchSmsThread(
   token: string,
   companyId: number,
   peer: string,
+  before?: string,
 ): Promise<SmsThreadResult> {
+  const params = new URLSearchParams({ peer });
+  if (before) params.set('before', before);
   const res = await fetchWithAuth(
     token,
-    `${API}/phone/companies/${companyId}/sms-thread?peer=${encodeURIComponent(peer)}`,
+    `${API}/phone/companies/${companyId}/sms-thread?${params.toString()}`,
     { headers: JSON_HEADERS },
   );
   if (!res.ok) throw await failure(res, 'Failed to load the conversation');

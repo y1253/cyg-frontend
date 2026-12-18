@@ -51,10 +51,13 @@ import {
 export function DictateButton({
   onText,
   disabled,
+  onBusyChange,
 }: {
   /** Called with the transcript. The caller decides where in the draft it lands. */
   onText: (text: string) => void;
   disabled?: boolean;
+  /** 2026-12-18: told when recording / transcribing starts and ends (the bug dialog holds Send meanwhile). */
+  onBusyChange?: (busy: boolean) => void;
 }) {
   const { token } = useAuth();
   const { assist, dictationLive } = useAiConfig();
@@ -68,6 +71,11 @@ export function DictateButton({
   const chunks = useRef<BlobPart[]>([]);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   const live = useRef<LiveTranscriber | null>(null);
+
+  const busy = phase !== 'idle';
+  useEffect(() => {
+    onBusyChange?.(busy);
+  }, [busy, onBusyChange]);
   /**
    * Wall clock, not the tick count. A throttled background tab fires the interval far
    * less than once a second, so counting ticks made the five-minute cap mean "five
