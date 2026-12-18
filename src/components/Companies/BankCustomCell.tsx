@@ -179,6 +179,25 @@ export function ColumnCell({
     );
   }
 
+  // step8 (2026-12-18): a DATE column is a date picker.
+  if (column.type === 'DATE') {
+    return (
+      <span className="flex min-w-0 flex-col gap-0.5">
+        <Input
+          type="date"
+          value={answerProblem(column, stored) ? '' : stored}
+          onChange={(e) => {
+            const v = e.target.value;
+            if (v !== stored && !answerProblem(column, v))
+              onSave({ value: v || null, dropDownId: null, label: null });
+          }}
+          className="h-7 w-full min-w-0 px-1 text-xs"
+        />
+        {error && <span className="text-[11px] text-destructive">{error}</span>}
+      </span>
+    );
+  }
+
   const commit = () => {
     if (draft === null) return;
     const why = answerProblem(column, draft);
