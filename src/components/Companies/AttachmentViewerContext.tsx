@@ -7,11 +7,12 @@ import {
   type ReactNode,
 } from 'react';
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog';
-import { Download, FileText, ImageIcon, X } from 'lucide-react';
+import { Download, FileSpreadsheet, FileText, ImageIcon, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogOverlay, DialogPortal, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
+import { SheetPreview } from './SheetPreview';
 
 // A file opened in the full-screen viewer. `url` is captured at open time and never
 // re-read from the message list, so the preview survives a background refetch that
@@ -27,7 +28,7 @@ export interface ViewerItem {
   downloadUrl?: string;
   mimeType: string;
   filename: string;
-  kind: 'image' | 'pdf';
+  kind: 'image' | 'pdf' | 'sheet';
 }
 
 interface AttachmentViewerValue {
@@ -69,7 +70,8 @@ export function AttachmentViewerProvider({ children }: { children: ReactNode }) 
   const close = useCallback(() => setItem(null), []);
 
   const value = useMemo(() => ({ item, open, close }), [item, open, close]);
-  const Icon = shown?.kind === 'pdf' ? FileText : ImageIcon;
+  const Icon =
+    shown?.kind === 'pdf' ? FileText : shown?.kind === 'sheet' ? FileSpreadsheet : ImageIcon;
 
   return (
     <AttachmentViewerCtx.Provider value={value}>
@@ -109,7 +111,14 @@ export function AttachmentViewerProvider({ children }: { children: ReactNode }) 
                   </DialogClose>
                 </div>
                 <div className="grid min-h-0 flex-1 place-items-center overflow-auto bg-muted/40 p-3">
-                  {shown.kind === 'pdf' ? (
+                  {shown.kind === 'sheet' ? (
+                    <SheetPreview
+                      key={shown.url}
+                      url={shown.url}
+                      mimeType={shown.mimeType}
+                      filename={shown.filename}
+                    />
+                  ) : shown.kind === 'pdf' ? (
                     <iframe
                       src={shown.url}
                       title={shown.filename}

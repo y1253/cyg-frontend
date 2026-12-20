@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import {
   Download,
+  FileSpreadsheet,
   FileText,
   ExternalLink,
   Image as ImageIcon,
@@ -24,7 +25,7 @@ function formatBytes(bytes?: number): string {
   return `${value % 1 === 0 ? value : value.toFixed(1)} ${units[unit]}`;
 }
 
-type AttachmentKind = 'image' | 'audio' | 'video' | 'pdf' | 'other';
+type AttachmentKind = 'image' | 'audio' | 'video' | 'pdf' | 'sheet' | 'other';
 
 const EXT_KINDS: Record<string, AttachmentKind> = {
   // image
@@ -38,7 +39,17 @@ const EXT_KINDS: Record<string, AttachmentKind> = {
   mkv: 'video', '3gp': 'video',
   // pdf
   pdf: 'pdf',
+  // spreadsheets (request #12) — old binary .xls stays a download card: the
+  // preview's reader (exceljs) cannot parse it.
+  xlsx: 'sheet', xlsm: 'sheet', csv: 'sheet',
 };
+
+const SHEET_MIMES = new Set([
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.ms-excel.sheet.macroenabled.12',
+  'text/csv',
+  'application/csv',
+]);
 
 // MIME types that carry no information — always defer to the filename extension.
 const GENERIC_MIMES = new Set([
@@ -62,6 +73,7 @@ function resolveKind(mimeType: string, filename: string): AttachmentKind {
     if (mime.startsWith('audio/')) return 'audio';
     if (mime.startsWith('video/')) return 'video';
     if (mime === 'application/pdf' || mime === 'application/x-pdf') return 'pdf';
+    if (SHEET_MIMES.has(mime)) return 'sheet';
   }
   const name = filename ?? '';
   const dot = name.lastIndexOf('.');
@@ -221,7 +233,7 @@ export function AttachmentPreview({
 
   // Hand the current URL to the app-level viewer. `url` is captured there, so the
   // preview keeps rendering even once this component has been handed a new one.
-  const enlarge = (viewerKind: 'image' | 'pdf') => {
+  const enlarge = (viewerKind: 'image' | 'pdf' | 'sheet') => {
     if (!url) return;
     openViewer({ url, downloadUrl, mimeType, filename, kind: viewerKind });
   };
@@ -304,7 +316,29 @@ export function AttachmentPreview({
     }
   }
 
-  // Non-previewable (Word/Excel/etc.) or a failed preview — download card, with a
+  // Spreadsheet (request #12): opens as a grid in the viewer, like Outlook does.
+  if (url && kind === 'sheet') {
+    return (
+      <div className="group relative inline-block">
+        {downloadButton}
+        <button
+          type="button"
+          onClick={() => enlarge('sheet')}
+          className="inline-flex max-w-xs items-center gap-3 rounded-md border bg-background px-3 py-2 text-left text-sm transition-colors hover:bg-muted/60"
+        >
+          <FileSpreadsheet className="h-5 w-5 shrink-0 text-green-600" />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-medium">{filename}</span>
+            <span className="block text-xs text-muted-foreground">
+              {size ? `${formatBytes(size)} · ` : ''}Click to preview
+            </span>
+          </span>
+        </button>
+      </div>
+    );
+  }
+
+  // Non-previewable (Word/.xls/etc.) or a failed preview — download card, with a
   // hover download button too for consistency.
   return (
     <div className="group relative inline-block">
@@ -326,6 +360,8 @@ function kindIcon(kind: AttachmentKind, className: string) {
       return <VideoIcon className={className} />;
     case 'pdf':
       return <FileText className={className} />;
+    case 'sheet':
+      return <FileSpreadsheet className={className} />;
     default:
       return <FileIcon className={className} />;
   }
@@ -350,18 +386,26 @@ export function AttachmentChip({
   mimeType,
   filename,
 }: AttachmentChipProps) {
+  const { open: openViewer } = useAttachmentViewer();
+  const kind = resolveKind(mimeType, filename);
   return (
     <span className="group/chip relative inline-flex max-w-[11rem] items-center gap-1.5 rounded-full border bg-background py-1 pl-2 pr-1.5 text-xs text-foreground/80 transition-colors hover:bg-muted/60">
       <button
         type="button"
         onClick={(e) => {
           e.stopPropagation();
+          // A browser can't show a spreadsheet in a tab (it would just download it),
+          // so a sheet opens in the app's viewer instead.
+          if (kind === 'sheet') {
+            openViewer({ url, downloadUrl, mimeType, filename, kind: 'sheet' });
+            return;
+          }
           window.open(url, '_blank', 'noopener,noreferrer');
         }}
         title={`Open ${filename}`}
         className="flex min-w-0 items-center gap-1.5"
       >
-        {kindIcon(resolveKind(mimeType, filename), 'h-3.5 w-3.5 shrink-0 text-muted-foreground')}
+        {kindIcon(kind, 'h-3.5 w-3.5 shrink-0 text-muted-foreground')}
         <span className="truncate">{filename}</span>
       </button>
       <a
