@@ -31,6 +31,8 @@ export interface StaffRequest {
   type: FeatureType;
   /** The team's note on it. */
   staffNote: string | null;
+  /** step8 (2026-12-20, request #36): the team's comments, oldest first. */
+  comments: { id: number; text: string; createdAt: string; author: string }[];
   /** FORM (typed) | RECORD (a screen recording). */
   channel: string;
   createdAt: string;

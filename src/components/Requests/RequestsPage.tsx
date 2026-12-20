@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { Bug, CheckCircle2, Lightbulb, ListOrdered, Loader2, Plus, Trash2, Users, Video } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { Bug, CheckCircle2, Lightbulb, ListOrdered, Loader2, MessageSquare, Plus, Trash2, Users, Video } from 'lucide-react';
 import type { FeatureType } from '@/api/featureRequests';
 import { INCOMPLETE, staffRequestVideoUrl, type StaffRequest, type StaffRequestVideo } from '@/api/staffRequests';
 import { Badge } from '@/components/ui/badge';
@@ -46,6 +47,15 @@ export function RequestsPage() {
   const [filter, setFilter] = useState<Filter>('all');
   const list = all.filter(FILTERS[filter].test);
   const [asking, setAsking] = useState<FeatureType | null>(null);
+  // step8 (2026-12-20, request #36): `?request=<id>` (the link in every update message) opens
+  // that request — scrolled to and ringed.
+  const [params] = useSearchParams();
+  const focusId = Number(params.get('request')) || null;
+  const focusShown = focusId !== null && list.some((r) => r.id === focusId);
+  useEffect(() => {
+    if (!focusShown) return;
+    document.getElementById(`request-${focusId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [focusId, focusShown]);
 
   const newButton = (
     <Button onClick={() => setAsking('FEATURE')}>
@@ -101,7 +111,7 @@ export function RequestsPage() {
             // Room at the end: the bug button floats over the corner.
             <ul className="flex flex-col gap-3 pb-20">
               {list.map((r) => (
-                <RequestCard key={r.id} request={r} />
+                <RequestCard key={r.id} request={r} focused={r.id === focusId} />
               ))}
             </ul>
           )}
@@ -113,13 +123,20 @@ export function RequestsPage() {
   );
 }
 
-function RequestCard({ request: r }: { request: StaffRequest }) {
+function RequestCard({ request: r, focused }: { request: StaffRequest; focused: boolean }) {
   const type: FeatureType = r.type === 'BUG' ? 'BUG' : 'FEATURE';
   const done = r.status === 'DONE';
   const [deleting, setDeleting] = useState(false);
   const videos = r.videos.filter((v) => v.status !== 'FAILED');
   return (
-    <li className={cn('rounded-2xl bg-white px-5 py-4 ring-1 ring-black/5', done && 'ring-emerald-200')}>
+    <li
+      id={`request-${r.id}`}
+      className={cn(
+        'scroll-mt-4 rounded-2xl bg-white px-5 py-4 ring-1 ring-black/5',
+        done && 'ring-emerald-200',
+        focused && 'ring-2 ring-primary',
+      )}
+    >
       <div className="flex flex-wrap items-center gap-2">
         {done && <CheckCircle2 className="size-4 text-emerald-600" />}
         {r.writing ? (
@@ -185,6 +202,22 @@ function RequestCard({ request: r }: { request: StaffRequest }) {
           <span className="font-medium">From the team: </span>
           {r.staffNote}
         </p>
+      )}
+      {r.comments.length > 0 && (
+        <ul className="mt-2 flex flex-col gap-1.5 rounded-lg bg-primary/5 px-3 py-2 text-sm">
+          <li className="flex items-center gap-1.5 text-xs font-medium text-primary">
+            <MessageSquare className="size-3.5" />
+            Comments from the team
+          </li>
+          {r.comments.map((c) => (
+            <li key={c.id}>
+              <span className="text-xs text-muted-foreground">
+                {c.author} · {new Date(c.createdAt).toLocaleString()}
+              </span>
+              <p className="whitespace-pre-line">{c.text}</p>
+            </li>
+          ))}
+        </ul>
       )}
       <DeleteDialog request={r} open={deleting} onOpenChange={setDeleting} />
     </li>

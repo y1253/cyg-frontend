@@ -93,6 +93,16 @@ export interface FeatureRequest {
   queue: { position: number; pinned: boolean } | null;
   customers: FeatureRequestAsker[];
   videos: FeatureRequestVideo[];
+  /** step8 (2026-12-20, request #36): the team's comments, oldest first. */
+  comments: FeatureRequestComment[];
+}
+
+/** step8 (2026-12-20): a comment from the team — every asker is told, with a link. */
+export interface FeatureRequestComment {
+  id: number;
+  text: string;
+  createdAt: string;
+  author: { id: number; name: string };
 }
 
 /** step8: one row of the queue, first in line first. */
@@ -162,6 +172,26 @@ export async function updateFeatureRequest(
     body: JSON.stringify(data),
   });
   if (!res.ok) throw await failure(res, 'Failed to save the request');
+  return res.json() as Promise<FeatureRequest>;
+}
+
+/** step8 (2026-12-20): a comment from the team; answers the whole request. */
+export async function addRequestComment(token: string, id: number, text: string): Promise<FeatureRequest> {
+  const res = await fetchWithAuth(token, `/api/feature-requests/${id}/comments`, {
+    method: 'POST',
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ text }),
+  });
+  if (!res.ok) throw await failure(res, 'Failed to add the comment');
+  return res.json() as Promise<FeatureRequest>;
+}
+
+export async function removeRequestComment(token: string, id: number, commentId: number): Promise<FeatureRequest> {
+  const res = await fetchWithAuth(token, `/api/feature-requests/${id}/comments/${commentId}`, {
+    method: 'DELETE',
+    headers: JSON_HEADERS,
+  });
+  if (!res.ok) throw await failure(res, 'Failed to remove the comment');
   return res.json() as Promise<FeatureRequest>;
 }
 
