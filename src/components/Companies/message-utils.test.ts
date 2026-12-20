@@ -171,6 +171,29 @@ describe('replyAllRecipients', () => {
     const r = replyAllRecipients('Alice <alice@x.com>', 'me@cyg.com', '', undefined);
     expect(r.cc).toEqual(['me@cyg.com']);
   });
+  // step8 (#11): QuickBooks mails From Intuit with Reply-To = the company.
+  it('answers the Reply-To instead of the sender', () => {
+    const r = replyAllRecipients(
+      'QuickBooks <quickbooks@notification.intuit.com>',
+      'me@cyg.com',
+      '',
+      ME,
+      'Acme Inc <billing@acme.com>',
+    );
+    expect(r.to).toEqual(['billing@acme.com']);
+    expect(r.reply).toEqual(['billing@acme.com']);
+    expect(r.cc).toEqual([]);
+  });
+
+  it('a plain Reply takes every Reply-To address', () => {
+    const r = replyAllRecipients('x@x.com', 'me@cyg.com', '', ME, '"A, Inc" <a@a.com>, b@b.com');
+    expect(r.reply).toEqual(['a@a.com', 'b@b.com']);
+  });
+
+  it('ignores a Reply-To on our own message, or one that is only us', () => {
+    expect(replyAllRecipients('me@cyg.com', 'bob@x.com', '', ME, 'z@z.com').to).toEqual(['bob@x.com']);
+    expect(replyAllRecipients('bob@x.com', 'me@cyg.com', '', ME, 'me@cyg.com').to).toEqual(['bob@x.com']);
+  });
 });
 
 describe('joinPolishedBody', () => {

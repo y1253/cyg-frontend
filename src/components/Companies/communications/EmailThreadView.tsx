@@ -386,12 +386,13 @@ export function EmailThreadView({
       detail.to,
       detail.cc,
       accountAddress,
+      detail.replyTo,
     );
     setReplyTarget(detail);
     setReplyForm({
       // A plain reply answers one party. For a message we sent that is the first
       // of its original recipients, which is what `to` already leads with.
-      to: all ? recipients.to : recipients.to.slice(0, 1),
+      to: all ? recipients.to : recipients.reply,
       subject: prefixReSubject(detail.subject || ''),
       // Seed the editable signature a few lines below the caret (matches Gmail;
       // server no longer appends it).
@@ -425,7 +426,7 @@ export function EmailThreadView({
 
   /** Reply all only earns a button when it would actually add someone. */
   const hasOthersToReplyTo = (detail: EmailDetail) =>
-    replyAllRecipients(detail.from, detail.to, detail.cc, accountAddress).cc.length > 0;
+    replyAllRecipients(detail.from, detail.to, detail.cc, accountAddress, detail.replyTo).cc.length > 0;
 
   const handleOpenForward = (detail: EmailDetail) => {
     // Reply and forward share the same inline slot below the message. Same rule as

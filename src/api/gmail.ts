@@ -135,6 +135,8 @@ export interface EmailDetail extends EmailSummary {
   // copied. Optional so a payload cached before the server started sending it
   // still renders. No `bcc`: neither provider returns one on received mail.
   cc?: string;
+  // step8 (#11): the Reply-To header ('' / absent = none) — a reply goes there.
+  replyTo?: string;
   threadId: string;
   messageId: string;
   // RFC 5322 References chain. Sent back with a reply so the recipient's client

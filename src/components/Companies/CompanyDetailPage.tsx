@@ -52,6 +52,7 @@ import { AssignedUsersCard } from './AssignedUsersCard';
 import { useResolveTodo } from '@/hooks/useResolveTodo';
 import { useAuth } from '@/context/AuthContext';
 import { canManage, isSuperAdmin } from '@/lib/roles';
+import { CustomerAccountDialog } from './CustomerAccountDialog';
 import { DataSourcesCard } from './DataSourcesCard';
 import { QuickBooksCard } from './QuickBooksCard';
 import { BankFeedsCard } from './BankFeedsCard';
@@ -2235,6 +2236,8 @@ export function CompanyDetailPage() {
   // source of truth moved. A manager is an admin everywhere inside a company.
   const isAdmin = canManage(user);
   const companyId = Number(id);
+  // step8 (#22): the "Customer account" picker — ADMIN only (the user's rule).
+  const [customerDialogOpen, setCustomerDialogOpen] = useState(false);
   const navigate = useNavigate();
   const qc = useQueryClient();
 
@@ -2929,10 +2932,37 @@ export function CompanyDetailPage() {
                     <Field label="Email"            value={company.contactInfo?.privateEmail} />
                     <Field label="Phone"            value={company.contactInfo?.privatePhone} />
                     {/* The cygfinance.com account that registered (or was linked to) it. */}
-                    <Field
-                      label="Customer account"
-                      value={company.customer ? `${company.customer.name} · ${company.customer.email}` : null}
-                    />
+                    {isSuperAdmin(user) ? (
+                      <div>
+                        <p className="text-xs text-muted-foreground mb-0.5">Customer account</p>
+                        <div className="flex items-start gap-1.5">
+                          <p className="text-sm font-medium">
+                            {company.customer
+                              ? [company.customer.name, company.customer.email].filter(Boolean).join(' · ')
+                              : 'None'}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => setCustomerDialogOpen(true)}
+                            title="Change the customer account"
+                            className="mt-0.5 text-muted-foreground hover:text-foreground"
+                          >
+                            <Pencil size={13} />
+                          </button>
+                        </div>
+                        <CustomerAccountDialog
+                          open={customerDialogOpen}
+                          onOpenChange={setCustomerDialogOpen}
+                          companyId={company.id}
+                          current={company.customer}
+                        />
+                      </div>
+                    ) : (
+                      <Field
+                        label="Customer account"
+                        value={company.customer ? [company.customer.name, company.customer.email].filter(Boolean).join(' · ') : null}
+                      />
+                    )}
                   </div>
                 )}
               </CardContent>

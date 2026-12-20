@@ -139,13 +139,19 @@ export function recipientSummary(
  * case-insensitively across both lists, and headers are split with
  * `parseAddressList` rather than on commas — a display name like
  * `"Doe, Jane" <j@x.com>` contains one.
+ *
+ * step8 (#11): a received message's `Reply-To` replaces the sender — QuickBooks
+ * mails From quickbooks@notification.intuit.com with Reply-To = the company, and
+ * the reply went to Intuit. As in Gmail, the sender is then left out entirely.
+ * `reply` = what a plain Reply addresses (all of the Reply-To; one party otherwise).
  */
 export function replyAllRecipients(
   from: string,
   to: string,
   cc: string | undefined | null,
   selfEmail?: string,
-): { to: string[]; cc: string[] } {
+  replyTo?: string | null,
+): { to: string[]; cc: string[]; reply: string[] } {
   const self = selfEmail?.trim().toLowerCase();
   const isSelf = (email: string) => !!self && email.toLowerCase() === self;
 
@@ -153,6 +159,8 @@ export function replyAllRecipients(
   const toEmails = parseAddressList(to).map((a) => a.email);
   const ccEmails = parseAddressList(cc).map((a) => a.email);
   const isOwn = isSelf(fromEmail);
+  const replyToEmails = isOwn ? [] : parseAddressList(replyTo).map((a) => a.email);
+  const answer = replyToEmails.some((e) => e && !isSelf(e)) ? replyToEmails : [fromEmail];
 
   const seen = new Set<string>();
   const take = (list: string[]) => {
@@ -167,9 +175,11 @@ export function replyAllRecipients(
   };
 
   // Order matters: To is claimed first so the same address can't also land in Cc.
+  const toList = take(isOwn ? toEmails : answer);
   return {
-    to: take(isOwn ? toEmails : [fromEmail]),
+    to: toList,
     cc: take(isOwn ? ccEmails : [...toEmails, ...ccEmails]),
+    reply: isOwn ? toList.slice(0, 1) : toList,
   };
 }
 

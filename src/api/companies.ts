@@ -157,6 +157,26 @@ export async function updateCompany(
   return res.json() as Promise<{ id: number }>;
 }
 
+// ─── Customer account (step8 #22, ADMIN) ─────────────────────────────────────
+
+/** Change or remove (null) the cygfinance.com account a company belongs to. */
+export async function setCompanyCustomer(
+  token: string,
+  id: number,
+  customerId: number | null,
+): Promise<{ customerId: number | null }> {
+  const res = await fetchWithAuth(token, `${API}/companies/${id}/customer`, {
+    method: 'PATCH',
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ customerId }),
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { message?: string };
+    throw new Error(body.message ?? 'Could not change the customer account');
+  }
+  return res.json() as Promise<{ customerId: number | null }>;
+}
+
 // ─── Delete company ──────────────────────────────────────────────────────────
 
 export async function deleteCompany(token: string, id: number): Promise<void> {
