@@ -1,7 +1,7 @@
 import type { CustomerStatement } from '@/api/customers';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { useStatementTransactions } from '@/hooks/useStatementTransactions';
+import { useStatementTransactions } from '@/hooks/customers/useStatementTransactions';
 import { cn } from '@/lib/utils';
 import { STATUS_STYLE, fmtDay, fmtPeriod, money } from './customer-format';
 

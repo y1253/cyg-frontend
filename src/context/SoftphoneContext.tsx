@@ -22,7 +22,7 @@ import {
   type Session,
 } from 'sip.js';
 import { useAuth } from '@/context/AuthContext';
-import { useRealtime } from '@/hooks/useRealtime';
+import { useRealtime } from '@/hooks/realtime/useRealtime';
 import {
   fetchHoldAudio,
   fetchPendingCalls,
@@ -78,7 +78,7 @@ import {
 import { canCompleteCall, otherPartyName } from '@/components/Phone/call-slots';
 import { setTabRinging } from '@/lib/tab-badge';
 import { useCallNotifier } from '@/context/NotificationContext';
-import { usePresenceHeartbeat } from '@/hooks/usePresenceHeartbeat';
+import { usePresenceHeartbeat } from '@/hooks/phone/usePresenceHeartbeat';
 import { formatE164 } from '@/lib/phone';
 import {
   audioReady,
@@ -90,7 +90,7 @@ import {
 } from '@/lib/notificationSound';
 import { isDtmfKey } from '@/lib/dtmf';
 import { CallOverlay } from '@/components/Phone/CallOverlay';
-import { useSoftphoneTab } from '@/hooks/useSoftphoneTab';
+import { useSoftphoneTab } from '@/hooks/phone/useSoftphoneTab';
 import { markDialedHere } from '@/lib/dialIntent';
 import { useRealtimeDownFor } from '@/lib/realtime-status';
 import {

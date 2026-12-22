@@ -1,4 +1,4 @@
-import { fetchWithAuth } from './client';
+import { http } from './client';
 import type { FeatureStatus, FeatureType } from './featureRequests';
 
 /** Not finished yet — the bug button's badge counts these. */
@@ -52,20 +52,12 @@ export interface StaffRequest {
   attachments: StaffRequestFile[];
 }
 
-async function failure(res: Response, fallback: string): Promise<Error> {
-  const body = (await res.json().catch(() => ({}))) as { message?: string | string[] };
-  const message = Array.isArray(body.message) ? body.message.join(', ') : body.message;
-  return new Error(message ?? fallback);
-}
-
-export async function fetchStaffRequests(token: string): Promise<StaffRequest[]> {
-  const res = await fetchWithAuth(token, '/api/staff-requests');
-  if (!res.ok) throw await failure(res, 'Could not load your requests.');
-  return res.json() as Promise<StaffRequest[]>;
+export function fetchStaffRequests(token: string): Promise<StaffRequest[]> {
+  return http({ url: '/api/staff-requests', token, errorMessage: 'Could not load your requests.' });
 }
 
 /** A typed bug / suggestion, sent as a form with the files attached (up to 10). */
-export async function createStaffRequest(
+export function createStaffRequest(
   token: string,
   input: { summary: string; request?: string; type?: FeatureType },
   files: File[] = [],
@@ -75,60 +67,73 @@ export async function createStaffRequest(
   if (input.request) form.append('request', input.request);
   if (input.type) form.append('type', input.type);
   for (const f of files) form.append('files', f, f.name);
-  const res = await fetchWithAuth(token, '/api/staff-requests', { method: 'POST', body: form });
-  if (!res.ok) throw await failure(res, 'Could not send your request.');
-  return res.json() as Promise<StaffRequest>;
+  return http({
+    method: 'POST',
+    url: '/api/staff-requests',
+    data: form,
+    token,
+    errorMessage: 'Could not send your request.',
+  });
 }
 
 /** The request itself when only they asked, else only them from it. */
-export async function deleteStaffRequest(
+export function deleteStaffRequest(
   token: string,
   id: number,
 ): Promise<{ deleted: 'REQUEST' | 'LINK' }> {
-  const res = await fetchWithAuth(token, `/api/staff-requests/${id}`, { method: 'DELETE' });
-  if (!res.ok) throw await failure(res, 'Could not delete the request.');
-  return res.json() as Promise<{ deleted: 'REQUEST' | 'LINK' }>;
+  return http({
+    method: 'DELETE',
+    url: `/api/staff-requests/${id}`,
+    token,
+    errorMessage: 'Could not delete the request.',
+  });
 }
 
-export async function addStaffRequestFiles(
+export function addStaffRequestFiles(
   token: string,
   requestId: number,
   files: File[],
 ): Promise<StaffRequest> {
   const form = new FormData();
   for (const f of files) form.append('files', f, f.name);
-  const res = await fetchWithAuth(token, `/api/staff-requests/${requestId}/attachments`, {
+  return http({
     method: 'POST',
-    body: form,
+    url: `/api/staff-requests/${requestId}/attachments`,
+    data: form,
+    token,
+    errorMessage: 'Could not add the files.',
   });
-  if (!res.ok) throw await failure(res, 'Could not add the files.');
-  return res.json() as Promise<StaffRequest>;
 }
 
 export async function deleteStaffRequestFile(token: string, fileId: number): Promise<void> {
-  const res = await fetchWithAuth(token, `/api/staff-requests/attachments/${fileId}`, {
+  await http({
     method: 'DELETE',
+    url: `/api/staff-requests/attachments/${fileId}`,
+    token,
+    errorMessage: 'Could not remove the file.',
   });
-  if (!res.ok) throw await failure(res, 'Could not remove the file.');
 }
 
 /** Starts a screen recording; the browser then streams it over `/api/live/ws`. */
-export async function startStaffRecording(
+export function startStaffRecording(
   token: string,
   input: { type: FeatureType; summary?: string; details?: string },
 ): Promise<{ sessionId: number; maxMinutes: number }> {
-  const res = await fetchWithAuth(token, '/api/staff-requests/record', {
+  return http({
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(input),
+    url: '/api/staff-requests/record',
+    data: input,
+    token,
+    errorMessage: 'Could not start the recording.',
   });
-  if (!res.ok) throw await failure(res, 'Could not start the recording.');
-  return res.json() as Promise<{ sessionId: number; maxMinutes: number }>;
 }
 
+/** Best effort: every failure is ignored (a 401 still signs out). */
 export async function stopStaffRecording(token: string, sessionId: number): Promise<void> {
-  await fetchWithAuth(token, `/api/staff-requests/record/${sessionId}/stop`, {
+  await http({
     method: 'POST',
+    url: `/api/staff-requests/record/${sessionId}/stop`,
+    token,
   }).catch(() => undefined);
 }
 

@@ -1,6 +1,4 @@
-import { fetchWithAuth } from './client';
-
-const API = '/api';
+import { http } from './client';
 
 /** The newest inbox item for a company, reduced to what a popup body needs. */
 export interface LatestPreview {
@@ -30,16 +28,12 @@ export async function fetchLatestPreview(
   companyId: number,
 ): Promise<LatestPreview | null> {
   try {
-    const res = await fetchWithAuth(
+    // Nest sends a nil return as a 200 with a ZERO-LENGTH body — `http()` answers that
+    // with null. An empty mailbox and a company with nothing connected both land here.
+    return await http<LatestPreview | null>({
+      url: `/api/communications/companies/${companyId}/latest-preview`,
       token,
-      `${API}/communications/companies/${companyId}/latest-preview`,
-    );
-    if (!res.ok) return null;
-    // Nest sends a nil return as a 200 with a ZERO-LENGTH body, which is not valid
-    // JSON — `res.json()` throws SyntaxError on it. An empty mailbox and a company
-    // with nothing connected both land here.
-    const text = await res.text();
-    return text ? (JSON.parse(text) as LatestPreview) : null;
+    });
   } catch {
     return null;
   }

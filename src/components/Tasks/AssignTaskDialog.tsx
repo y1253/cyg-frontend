@@ -8,8 +8,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { useAssignTask } from '@/hooks/useTasks';
-import { useCompanies } from '@/hooks/useCompanies';
+import { useAssignTask } from '@/hooks/tasks/useAssignTask';
+import { useCompanies } from '@/hooks/companies/useCompanies';
 import type { AppTask } from '@/api/tasks';
 
 interface Props {

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Loader2, Sparkles } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { summarizeEmailAttachment } from '@/api/ai';
-import { useAiConfig } from '@/hooks/useAiConfig';
+import { useAiConfig } from '@/hooks/ai/useAiConfig';
 
 /**
  * "What does this attachment say?" — for a PDF, a scan or a photo of a document.

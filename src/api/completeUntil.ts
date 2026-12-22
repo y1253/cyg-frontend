@@ -1,7 +1,4 @@
-import { fetchWithAuth } from './client';
-
-const API = '/api';
-const JSON_HEADERS = { 'Content-Type': 'application/json' };
+import { http } from './client';
 
 /**
  * "Complete till here" — mark this message and everything older in the conversation.
@@ -42,7 +39,7 @@ export type CompleteUntilTarget =
   | { kind: 'internal'; messageId: number };
 
 function urlFor(target: CompleteUntilTarget, action: UntilAction): string {
-  const base = `${API}/communications`;
+  const base = '/api/communications';
   const verb = action === 'read' ? 'read-until' : 'complete-until';
   switch (target.kind) {
     case 'email':
@@ -78,22 +75,11 @@ export async function markUntil(
   target: CompleteUntilTarget,
   action: UntilAction,
 ): Promise<CompleteUntilResult> {
-  const res = await fetchWithAuth(token, urlFor(target, action), {
+  return http<CompleteUntilResult>({
     method: 'PATCH',
-    headers: JSON_HEADERS,
-    body: JSON.stringify(bodyFor(target)),
+    url: urlFor(target, action),
+    data: bodyFor(target),
+    token,
+    errorMessage: `Could not mark these messages ${action === 'read' ? 'read' : 'complete'}`,
   });
-  if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as {
-      message?: string | string[];
-    };
-    const message = Array.isArray(body.message)
-      ? body.message.join(', ')
-      : body.message;
-    throw new Error(
-      message ??
-        `Could not mark these messages ${action === 'read' ? 'read' : 'complete'}`,
-    );
-  }
-  return res.json() as Promise<CompleteUntilResult>;
 }

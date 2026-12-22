@@ -4,12 +4,12 @@ import { ArrowLeft, CheckCircle2, Forward, MailOpen, Printer, Reply, ReplyAll } 
 import { Button } from '@/components/ui/button';
 import type { EmailDetail, GmailAccount } from '@/api/gmail';
 import { emailAttachmentUrl } from '@/api/gmail';
-import { useGmailContacts } from '@/hooks/useGmailContacts';
-import { useGmailEmail } from '@/hooks/useGmailEmail';
-import { useGmailEmailThread } from '@/hooks/useGmailEmailThread';
-import { useSendEmail } from '@/hooks/useSendEmail';
-import { useMarkEmailUnread } from '@/hooks/useMarkEmailUnread';
-import { useDraftPolish } from '@/hooks/useDraftPolish';
+import { useGmailContacts } from '@/hooks/gmail/useGmailContacts';
+import { useGmailEmail } from '@/hooks/gmail/useGmailEmail';
+import { useGmailEmailThread } from '@/hooks/gmail/useGmailEmailThread';
+import { useSendEmail } from '@/hooks/gmail/useSendEmail';
+import { useMarkEmailUnread } from '@/hooks/gmail/useMarkEmailUnread';
+import { useDraftPolish } from '@/hooks/ai/useDraftPolish';
 import { InlineComposerPanel } from '../InlineComposerPanel';
 import { RecipientAutocomplete } from '../RecipientAutocomplete';
 import {
@@ -27,11 +27,11 @@ import {
 import { ThreadMessage } from './ThreadMessage';
 import { countMarkableUpTo } from './complete-until';
 import { TranslateControl } from './TranslatePanel';
-import { useTranslation } from '@/hooks/useTranslation';
+import { useTranslation } from '@/hooks/ai/useTranslation';
 import { buildEmailThreadPrintHtml } from './print-html';
 import { FORWARD_BODY_BUDGET, useForwardDraft } from './useForwardDraft';
-import { useProviderDraft } from '@/hooks/useProviderDraft';
-import { DraftStatusLine } from '../DockedComposer';
+import { useProviderDraft } from '@/hooks/gmail/useProviderDraft';
+import { DraftStatusLine } from '../DraftStatusLine';
 import type { CompleteTarget } from './types';
 
 type ReplyForm = { to: string[]; subject: string; body: string; cc: string[]; bcc: string[] };
@@ -278,6 +278,8 @@ export function EmailThreadView({
     if (idx >= 0) initial.add(msgs[idx].id);
     // No anchor in the thread (or the anchor *is* the newest) — expand the newest.
     if (idx === -1 || idx === msgs.length - 1) initial.add(msgs[msgs.length - 1].id);
+    // Resetting the expanded set when the thread / anchor changes is the point of this effect.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setExpandedThreadIds(initial);
   }, [emailThread?.messages, activeThreadId, selectedMsgId]);
 

@@ -2,12 +2,11 @@ import { useMemo, useState } from 'react';
 import { AlertTriangle, DollarSign, Receipt } from 'lucide-react';
 import { money, type BillingTransactionStatus } from '@/api/customerBilling';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
 import { SearchInput } from '@/components/ui/SearchInput';
-import { useBillingTransactions } from '@/hooks/useBillingTransactions';
-import { cn } from '@/lib/utils';
+import { useBillingTransactions } from '@/hooks/billing/useBillingTransactions';
 import { TRANSACTION_STATUS, TRANSACTION_STATUSES } from './billing-format';
 import { TransactionsTable } from './TransactionsTable';
+import { BillingStat } from './BillingStat';
 
 /** ADMIN: every subscription money event (paid, failed, refunds, disputes, free promos). */
 export function TransactionsPanel() {
@@ -32,19 +31,19 @@ export function TransactionsPanel() {
   return (
     <div className="grid gap-4">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <Stat
+        <BillingStat
           icon={<DollarSign size={16} />}
           label="Paid, last 30 days"
           value={money(data?.totals.succeededCents30d ?? 0, currency)}
           tone="bg-emerald-50 text-emerald-700"
         />
-        <Stat
+        <BillingStat
           icon={<Receipt size={16} />}
           label="Payments, last 30 days"
           value={(data?.totals.succeededCount30d ?? 0).toLocaleString()}
           tone="bg-teal-50 text-teal-700"
         />
-        <Stat
+        <BillingStat
           icon={<AlertTriangle size={16} />}
           label="Failed, last 30 days"
           value={(data?.totals.failedCount30d ?? 0).toLocaleString()}
@@ -87,19 +86,5 @@ export function TransactionsPanel() {
       </div>
       {list.length >= 1000 && <p className="text-muted-foreground text-xs">Showing the latest 1,000.</p>}
     </div>
-  );
-}
-
-function Stat({ icon, label, value, tone }: { icon: React.ReactNode; label: string; value: string; tone: string }) {
-  return (
-    <Card className="py-0">
-      <CardContent className="flex items-center gap-3 p-4">
-        <span className={cn('flex size-9 shrink-0 items-center justify-center rounded-lg', tone)}>{icon}</span>
-        <div className="min-w-0">
-          <p className="truncate text-xl leading-tight font-semibold tabular-nums">{value}</p>
-          <p className="text-muted-foreground truncate text-xs">{label}</p>
-        </div>
-      </CardContent>
-    </Card>
   );
 }

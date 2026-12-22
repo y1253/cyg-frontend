@@ -52,16 +52,3 @@ export function ForwardPreviewCard({
     </div>
   );
 }
-
-/** Shared loading / gone states, so both wrappers say the same thing. */
-export function ForwardPreviewLoading() {
-  return <div className="text-xs text-muted-foreground py-2">Loading forwarded message…</div>;
-}
-
-export function ForwardPreviewMissing() {
-  return (
-    <div className="text-xs text-muted-foreground py-2">
-      This forwarded message is no longer available.
-    </div>
-  );
-}

@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { roleLabel, type AppUser } from '../../api/users';
 import { selectItems } from '@/lib/select-items';
-import { useRoles } from '../../hooks/useRoles';
-import { useUpdateUser } from '../../hooks/useUpdateUser';
+import { useRoles } from '@/hooks/users/useRoles';
+import { useUpdateUser } from '@/hooks/users/useUpdateUser';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';

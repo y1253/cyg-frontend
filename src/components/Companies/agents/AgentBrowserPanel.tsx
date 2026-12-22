@@ -1,23 +1,16 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import {
-  ChevronDown,
-  ChevronRight,
-  Globe,
   LayoutGrid,
   Maximize2,
   Minimize2,
   MonitorPlay,
   MousePointerClick,
 } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import type { BrowserAction } from '@/api/agents';
 import {
   useAgentBrowserStream,
-  type AgentBrowserStream,
   type LiveTab,
-} from '@/hooks/useAgentBrowserStream';
-import { useBrowserSession, useBrowserSessions } from '@/hooks/useBrowserSessions';
+} from '@/hooks/agents/useAgentBrowserStream';
 import { cn } from '@/lib/utils';
 import {
   clampSplit,
@@ -26,33 +19,9 @@ import {
   splitAt,
   type LiveLayout,
 } from '@/lib/live-layout';
-import { RemoteScreen } from './RemoteScreen';
-
-const ACTION_LABEL: Record<BrowserAction['action'], string> = {
-  open: 'Opened',
-  click: 'Clicked',
-  type: 'Typed',
-  press: 'Pressed',
-  snapshot: 'Read the page',
-};
-
-function time(iso: string) {
-  return new Date(iso).toLocaleTimeString(undefined, { timeStyle: 'medium' });
-}
-
-function when(iso: string) {
-  return new Date(iso).toLocaleString(undefined, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  });
-}
-
-function duration(from: string, to: string | null) {
-  const ms = (to ? new Date(to).getTime() : Date.now()) - new Date(from).getTime();
-  const min = Math.floor(ms / 60_000);
-  const sec = Math.floor((ms % 60_000) / 1000);
-  return min ? `${min}m ${sec}s` : `${sec}s`;
-}
+import { ActionLine } from './ActionLine';
+import { SessionHistory } from './SessionHistory';
+import { TabTile } from './TabTile';
 
 /** The split view's columns for this many tabs. */
 function gridCols(n: number) {
@@ -322,211 +291,5 @@ export function AgentBrowserPanel({
 
       <SessionHistory companyId={companyId} agentId={agentId} />
     </div>
-  );
-}
-
-/** One tab: its name, run, address, the Control button — and the live picture. */
-function TabTile({
-  tab,
-  stream,
-  big,
-  fit = false,
-  someoneElse,
-  onOpen,
-  onEqual,
-}: {
-  tab: LiveTab;
-  stream: AgentBrowserStream;
-  big: boolean;
-  /** step11.md: full screen — the picture is kept within the screen's height. */
-  fit?: boolean;
-  someoneElse: boolean;
-  /** Make this tab the big one. */
-  onOpen?: () => void;
-  /** step11.md: the big tab — back to all tabs the same size. */
-  onEqual?: () => void;
-}) {
-  const driving = stream.mine === tab.pageId && stream.onBrowser;
-  return (
-    <div className="flex min-w-0 flex-col gap-1.5">
-      <div className="flex min-w-0 items-center gap-1.5 text-xs">
-        <Badge variant="secondary" className="shrink-0 px-1.5 py-0">
-          {tab.name}
-        </Badge>
-        <span className="min-w-0 truncate text-muted-foreground" title={tab.run}>
-          {tab.run}
-        </span>
-        <div className="ml-auto flex shrink-0 items-center gap-1">
-          {someoneElse ? (
-            <span className="rounded bg-amber-100 px-1.5 py-0.5 text-amber-800">
-              {tab.controlledBy} is in control
-            </span>
-          ) : (
-            <Button
-              variant={driving ? 'default' : 'outline'}
-              size="sm"
-              className="h-6 px-2 text-xs"
-              onClick={() => stream.input.setControl(tab.pageId, !driving)}
-            >
-              <MousePointerClick className="mr-1 size-3" />
-              {driving ? 'Stop control' : 'Control'}
-            </Button>
-          )}
-          {onOpen && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-6 px-1.5"
-              onClick={onOpen}
-              title="Make this tab bigger"
-            >
-              <Maximize2 className="size-3" />
-            </Button>
-          )}
-          {onEqual && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-6 px-1.5"
-              onClick={onEqual}
-              title="All tabs the same size"
-            >
-              <LayoutGrid className="size-3" />
-            </Button>
-          )}
-        </div>
-      </div>
-      {tab.url && (
-        <span className="flex min-w-0 items-center gap-1 truncate rounded bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-          <Globe className="size-3 shrink-0" />
-          <span className="truncate">{tab.url}</span>
-        </span>
-      )}
-      <div className={cn(fit && 'mx-auto w-full max-w-[calc((100dvh-9rem)*1.4222)]')}>
-        <RemoteScreen
-          pageId={tab.pageId}
-          stream={stream}
-          driving={driving}
-          hasFrame={stream.framed.has(tab.pageId)}
-          onBrowser={stream.onBrowser}
-          label={`The agent's browser — ${tab.name}`}
-          onPick={onOpen}
-          className={cn(!big && onOpen && !driving && 'cursor-zoom-in')}
-        />
-      </div>
-    </div>
-  );
-}
-
-function ActionLine({
-  action,
-  detail,
-  at,
-  tab,
-}: {
-  action: BrowserAction['action'];
-  detail: string;
-  at: string;
-  /** step13: the tab it was taken on, in the all-tabs list. */
-  tab?: string;
-}) {
-  return (
-    <li className="flex flex-col gap-0.5 border-b pb-1.5 last:border-b-0">
-      <span className="flex items-center gap-1.5">
-        <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
-          {ACTION_LABEL[action] ?? action}
-        </Badge>
-        {tab && (
-          <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
-            {tab}
-          </Badge>
-        )}
-        <span className="text-muted-foreground">{time(at)}</span>
-      </span>
-      <span className="break-all">{detail}</span>
-    </li>
-  );
-}
-
-function SessionHistory({ companyId, agentId }: { companyId: number; agentId: number }) {
-  const sessions = useBrowserSessions(companyId, agentId);
-  const [open, setOpen] = useState<number | null>(null);
-
-  return (
-    <div className="flex flex-col gap-2">
-      <p className="text-sm font-medium">Past sessions on the browser</p>
-      {sessions.isLoading ? (
-        <p className="text-sm text-muted-foreground">Loading…</p>
-      ) : sessions.isError ? (
-        <p className="text-sm text-destructive">{(sessions.error as Error).message}</p>
-      ) : !sessions.data?.length ? (
-        <p className="text-sm text-muted-foreground">It has not used its browser yet.</p>
-      ) : (
-        <ul className="flex flex-col gap-1.5">
-          {sessions.data.map((s) => (
-            <li key={s.id} className="rounded-md border">
-              <button
-                type="button"
-                className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm"
-                onClick={() => setOpen(open === s.id ? null : s.id)}
-              >
-                {open === s.id ? (
-                  <ChevronDown className="size-4 shrink-0" />
-                ) : (
-                  <ChevronRight className="size-4 shrink-0" />
-                )}
-                <span className="flex-1">{when(s.startedAt)}</span>
-                {s.tab && (
-                  <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
-                    {s.tab}
-                  </Badge>
-                )}
-                {s.finishedAt ? (
-                  <span className="text-xs text-muted-foreground">
-                    {duration(s.startedAt, s.finishedAt)}
-                  </span>
-                ) : (
-                  <Badge className="bg-emerald-100 text-emerald-800">On now</Badge>
-                )}
-                <span className="text-xs text-muted-foreground">
-                  {s.actionCount} step{s.actionCount === 1 ? '' : 's'}
-                </span>
-              </button>
-              {open === s.id && (
-                <SessionActions companyId={companyId} agentId={agentId} sessionId={s.id} />
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
-
-function SessionActions({
-  companyId,
-  agentId,
-  sessionId,
-}: {
-  companyId: number;
-  agentId: number;
-  sessionId: number;
-}) {
-  const session = useBrowserSession(companyId, agentId, sessionId);
-  if (session.isLoading) {
-    return <p className="px-3 pb-2 text-xs text-muted-foreground">Loading…</p>;
-  }
-  if (session.isError || !session.data) {
-    return <p className="px-3 pb-2 text-xs text-destructive">Could not load the steps.</p>;
-  }
-  if (!session.data.actions.length) {
-    return <p className="px-3 pb-2 text-xs text-muted-foreground">No steps.</p>;
-  }
-  return (
-    <ol className="flex max-h-80 flex-col gap-1.5 overflow-y-auto border-t bg-muted/30 px-3 py-2 text-xs">
-      {session.data.actions.map((a) => (
-        <ActionLine key={a.id} action={a.action} detail={a.detail} at={a.createdAt} />
-      ))}
-    </ol>
   );
 }

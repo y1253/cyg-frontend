@@ -5,12 +5,14 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RichTextEditor } from './RichTextEditor';
 import { AttachRow } from './AttachRow';
-import { FileDropOverlay, UploadProgressBar } from './ComposerBits';
-import { PolishButton, PolishPanel } from './PolishPanel';
+import { FileDropOverlay } from './FileDropOverlay';
+import { UploadProgressBar } from './UploadProgressBar';
+import { PolishButton } from './PolishButton';
+import { PolishPanel } from './PolishPanel';
 import { DictateButton } from './DictateButton';
 import { appendToDraftBody, escapeHtml } from './message-utils';
-import type { DraftPolish } from '@/hooks/useDraftPolish';
-import { useFileDrop } from '@/hooks/useFileDrop';
+import type { DraftPolish } from '@/hooks/ai/useDraftPolish';
+import { useFileDrop } from '@/hooks/common/useFileDrop';
 
 /**
  * The inline reply / forward form that opens below an open conversation, in both

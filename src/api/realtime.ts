@@ -77,6 +77,7 @@ export async function fetchRealtime(
   since: number,
   signal: AbortSignal,
 ): Promise<RealtimeBatch> {
+  // fetch, not axios: the realtime long poll (its own 401 / abort handling below).
   const res = await fetch(`${API}/realtime/events?since=${since}`, {
     headers: { Authorization: `Bearer ${token}` },
     signal,

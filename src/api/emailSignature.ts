@@ -1,7 +1,6 @@
-import { fetchWithAuth } from './client';
+import { http } from './client';
 
 const API = '/api';
-const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
 /**
  * Mirrors `EffectiveEmailSignature` on the server.
@@ -93,54 +92,42 @@ export interface SignatureImage {
   companyId: number | null;
 }
 
-/** Nest's error body, so the server's message reaches the admin verbatim. */
-async function throwOnError(res: Response, fallback = 'Request failed') {
-  if (res.ok) return;
-  const body = (await res.json().catch(() => ({}))) as {
-    message?: string | string[];
-  };
-  const message = Array.isArray(body.message)
-    ? body.message.join(', ')
-    : body.message;
-  throw new Error(message ?? fallback);
-}
-
 // ── Settings ────────────────────────────────────────────────────────────────
 
 export async function fetchSignatureDefaults(
   token: string,
 ): Promise<SignatureDefaultsResponse> {
-  const res = await fetchWithAuth(token, `${API}/email-signature/defaults`, {
+  return http<SignatureDefaultsResponse>({
     method: 'GET',
+    url: `${API}/email-signature/defaults`,
+    token,
+    errorMessage: 'Failed to load the signature defaults',
   });
-  await throwOnError(res, 'Failed to load the signature defaults');
-  return res.json() as Promise<SignatureDefaultsResponse>;
 }
 
 export async function updateSignatureDefaults(
   token: string,
   data: Partial<EffectiveEmailSignature>,
 ): Promise<SignatureDefaultsResponse> {
-  const res = await fetchWithAuth(token, `${API}/email-signature/defaults`, {
+  return http<SignatureDefaultsResponse>({
     method: 'PATCH',
-    headers: JSON_HEADERS,
-    body: JSON.stringify(data),
+    url: `${API}/email-signature/defaults`,
+    data,
+    token,
+    errorMessage: 'Failed to save the signature defaults',
   });
-  await throwOnError(res, 'Failed to save the signature defaults');
-  return res.json() as Promise<SignatureDefaultsResponse>;
 }
 
 export async function fetchCompanySignature(
   token: string,
   companyId: number,
 ): Promise<CompanyEmailSignatureView> {
-  const res = await fetchWithAuth(
+  return http<CompanyEmailSignatureView>({
+    method: 'GET',
+    url: `${API}/email-signature/companies/${companyId}`,
     token,
-    `${API}/email-signature/companies/${companyId}`,
-    { method: 'GET' },
-  );
-  await throwOnError(res, 'Failed to load this company’s signature');
-  return res.json() as Promise<CompanyEmailSignatureView>;
+    errorMessage: 'Failed to load this company’s signature',
+  });
 }
 
 /**
@@ -154,26 +141,25 @@ export async function updateCompanySignature(
   companyId: number,
   data: Partial<EmailSignatureOverrides>,
 ): Promise<CompanyEmailSignatureView> {
-  const res = await fetchWithAuth(
+  return http<CompanyEmailSignatureView>({
+    method: 'PATCH',
+    url: `${API}/email-signature/companies/${companyId}`,
+    data,
     token,
-    `${API}/email-signature/companies/${companyId}`,
-    { method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify(data) },
-  );
-  await throwOnError(res, 'Failed to save this company’s signature');
-  return res.json() as Promise<CompanyEmailSignatureView>;
+    errorMessage: 'Failed to save this company’s signature',
+  });
 }
 
 export async function resetCompanySignature(
   token: string,
   companyId: number,
 ): Promise<CompanyEmailSignatureView> {
-  const res = await fetchWithAuth(
+  return http<CompanyEmailSignatureView>({
+    method: 'POST',
+    url: `${API}/email-signature/companies/${companyId}/reset`,
     token,
-    `${API}/email-signature/companies/${companyId}/reset`,
-    { method: 'POST' },
-  );
-  await throwOnError(res, 'Failed to reset this company’s signature');
-  return res.json() as Promise<CompanyEmailSignatureView>;
+    errorMessage: 'Failed to reset this company’s signature',
+  });
 }
 
 export async function previewSignature(
@@ -184,13 +170,13 @@ export async function previewSignature(
     signatureImageId?: number;
   } & Partial<LogoLayoutFields>,
 ): Promise<{ html: string }> {
-  const res = await fetchWithAuth(token, `${API}/email-signature/preview`, {
+  return http<{ html: string }>({
     method: 'POST',
-    headers: JSON_HEADERS,
-    body: JSON.stringify(body),
+    url: `${API}/email-signature/preview`,
+    data: body,
+    token,
+    errorMessage: 'Failed to render the preview',
   });
-  await throwOnError(res, 'Failed to render the preview');
-  return res.json() as Promise<{ html: string }>;
 }
 
 // ── The logo library ────────────────────────────────────────────────────────
@@ -204,11 +190,12 @@ export async function previewSignature(
 export async function fetchSignatureImages(
   token: string,
 ): Promise<SignatureImage[]> {
-  const res = await fetchWithAuth(token, `${API}/signature-images`, {
+  return http<SignatureImage[]>({
     method: 'GET',
+    url: `${API}/signature-images`,
+    token,
+    errorMessage: 'Failed to load the logo library',
   });
-  await throwOnError(res, 'Failed to load the logo library');
-  return res.json() as Promise<SignatureImage[]>;
 }
 
 /** The firm-wide logos PLUS this company's own — everything its picker may offer. */
@@ -216,13 +203,12 @@ export async function fetchCompanySignatureImages(
   token: string,
   companyId: number,
 ): Promise<SignatureImage[]> {
-  const res = await fetchWithAuth(
+  return http<SignatureImage[]>({
+    method: 'GET',
+    url: `${API}/signature-images/companies/${companyId}`,
     token,
-    `${API}/signature-images/companies/${companyId}`,
-    { method: 'GET' },
-  );
-  await throwOnError(res, 'Failed to load the logo library');
-  return res.json() as Promise<SignatureImage[]>;
+    errorMessage: 'Failed to load the logo library',
+  });
 }
 
 /**
@@ -235,6 +221,7 @@ export async function fetchCompanySignatureImages(
  * It is factored out rather than copied because the 413-is-nginx branch and the
  * no-Content-Type rule are exactly the things that would drift between two copies.
  */
+// XHR, not axios: `upload.onprogress` drives the progress bar.
 function postImageForm(
   token: string,
   url: string,
@@ -319,13 +306,13 @@ export async function renameSignatureImage(
   id: number,
   name: string,
 ): Promise<SignatureImage> {
-  const res = await fetchWithAuth(token, `${API}/signature-images/${id}`, {
+  return http<SignatureImage>({
     method: 'PATCH',
-    headers: JSON_HEADERS,
-    body: JSON.stringify({ name }),
+    url: `${API}/signature-images/${id}`,
+    data: { name },
+    token,
+    errorMessage: 'Failed to rename the logo',
   });
-  await throwOnError(res, 'Failed to rename the logo');
-  return res.json() as Promise<SignatureImage>;
 }
 
 /** Rename one of this company's OWN logos. A firm-wide id 404s here, by design. */
@@ -335,23 +322,25 @@ export async function renameCompanySignatureImage(
   id: number,
   name: string,
 ): Promise<SignatureImage> {
-  const res = await fetchWithAuth(
+  return http<SignatureImage>({
+    method: 'PATCH',
+    url: `${API}/signature-images/companies/${companyId}/${id}`,
+    data: { name },
     token,
-    `${API}/signature-images/companies/${companyId}/${id}`,
-    { method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify({ name }) },
-  );
-  await throwOnError(res, 'Failed to rename the logo');
-  return res.json() as Promise<SignatureImage>;
+    errorMessage: 'Failed to rename the logo',
+  });
 }
 
 export async function deleteSignatureImage(
   token: string,
   id: number,
 ): Promise<void> {
-  const res = await fetchWithAuth(token, `${API}/signature-images/${id}`, {
+  await http({
     method: 'DELETE',
+    url: `${API}/signature-images/${id}`,
+    token,
+    errorMessage: 'Failed to remove the logo',
   });
-  await throwOnError(res, 'Failed to remove the logo');
 }
 
 /** Delete one of this company's OWN logos. A firm-wide id 404s here, by design. */
@@ -360,10 +349,10 @@ export async function deleteCompanySignatureImage(
   companyId: number,
   id: number,
 ): Promise<void> {
-  const res = await fetchWithAuth(
+  await http({
+    method: 'DELETE',
+    url: `${API}/signature-images/companies/${companyId}/${id}`,
     token,
-    `${API}/signature-images/companies/${companyId}/${id}`,
-    { method: 'DELETE' },
-  );
-  await throwOnError(res, 'Failed to remove the logo');
+    errorMessage: 'Failed to remove the logo',
+  });
 }

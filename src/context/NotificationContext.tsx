@@ -11,7 +11,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { useQueryClient } from '@tanstack/react-query';
-import { useTabMissedCallBadge } from '@/hooks/useTabMissedCallBadge';
+import { useTabMissedCallBadge } from '@/hooks/phone/useTabMissedCallBadge';
 import { fetchLatestPreview } from '@/api/communications';
 import { messagePreview } from '@/lib/notificationText';
 import {
@@ -27,11 +27,11 @@ import { Toaster, type AppToast, type AppToastAction } from '@/components/ui/toa
 import {
   useInternalMessageStream,
   type InternalMessageEvent,
-} from '@/hooks/useInternalMessageStream';
+} from '@/hooks/internal/useInternalMessageStream';
 import {
   useNewMessageNotifier,
   type RisenCompany,
-} from '@/hooks/useNewMessageNotifier';
+} from '@/hooks/communications/useNewMessageNotifier';
 import { writePendingCommSelection } from '@/components/Companies/communications/useCommUiState';
 import type { OpenRequest, PendingOpen } from '@/components/Layout/unread-feed';
 import {

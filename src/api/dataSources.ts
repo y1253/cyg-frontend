@@ -1,4 +1,4 @@
-import { fetchWithAuth } from './client';
+import { http } from './client';
 
 /** step11: where a company's data lives (Details tab → "Where the data is"). */
 export const DATA_SOURCE_KINDS = [
@@ -40,26 +40,8 @@ export interface DataSourceInput {
 
 const base = (companyId: number) => `/api/companies/${companyId}/data-sources`;
 
-async function call<T>(
-  token: string,
-  url: string,
-  init: RequestInit,
-  fallback: string,
-): Promise<T> {
-  const res = await fetchWithAuth(token, url, {
-    ...init,
-    headers: init.body ? { 'Content-Type': 'application/json' } : undefined,
-  });
-  if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { message?: string | string[] };
-    const msg = Array.isArray(body.message) ? body.message.join(', ') : body.message;
-    throw new Error(msg || fallback);
-  }
-  return (await res.json()) as T;
-}
-
 export function fetchDataSources(token: string, companyId: number): Promise<DataSource[]> {
-  return call(token, base(companyId), {}, 'Failed to load where the data is');
+  return http({ url: base(companyId), token, errorMessage: 'Failed to load where the data is' });
 }
 
 export function createDataSource(
@@ -67,12 +49,7 @@ export function createDataSource(
   companyId: number,
   input: DataSourceInput,
 ): Promise<DataSource[]> {
-  return call(
-    token,
-    base(companyId),
-    { method: 'POST', body: JSON.stringify(input) },
-    'Failed to save',
-  );
+  return http({ method: 'POST', url: base(companyId), data: input, token, errorMessage: 'Failed to save' });
 }
 
 export function updateDataSource(
@@ -81,12 +58,13 @@ export function updateDataSource(
   id: number,
   input: Partial<DataSourceInput>,
 ): Promise<DataSource[]> {
-  return call(
+  return http({
+    method: 'PATCH',
+    url: `${base(companyId)}/${id}`,
+    data: input,
     token,
-    `${base(companyId)}/${id}`,
-    { method: 'PATCH', body: JSON.stringify(input) },
-    'Failed to save',
-  );
+    errorMessage: 'Failed to save',
+  });
 }
 
 export function deleteDataSource(
@@ -94,5 +72,5 @@ export function deleteDataSource(
   companyId: number,
   id: number,
 ): Promise<DataSource[]> {
-  return call(token, `${base(companyId)}/${id}`, { method: 'DELETE' }, 'Failed to delete');
+  return http({ method: 'DELETE', url: `${base(companyId)}/${id}`, token, errorMessage: 'Failed to delete' });
 }

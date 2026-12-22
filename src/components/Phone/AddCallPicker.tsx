@@ -11,9 +11,9 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { UserAutocomplete } from '@/components/Companies/UserAutocomplete';
-import { useUserDirectory } from '@/hooks/useUserDirectory';
-import { usePresence } from '@/hooks/usePresence';
-import { useContacts } from '@/hooks/useContacts';
+import { useUserDirectory } from '@/hooks/users/useUserDirectory';
+import { usePresence } from '@/hooks/phone/usePresence';
+import { useContacts } from '@/hooks/companies/useContacts';
 import { useAuth } from '@/context/AuthContext';
 import { formatE164, toE164 } from '@/lib/phone';
 import { unlockAudio } from '@/lib/notificationSound';

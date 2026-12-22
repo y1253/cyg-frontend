@@ -1,4 +1,4 @@
-import { fetchWithAuth } from './client';
+import { APIClient } from './client';
 
 const API = '/api';
 
@@ -12,21 +12,10 @@ export interface PhoneAudio {
   createdAt: string;
 }
 
-async function throwOnError(res: Response, fallback: string) {
-  if (res.ok) return;
-  const body = (await res.json().catch(() => ({}))) as {
-    message?: string | string[];
-  };
-  const message = Array.isArray(body.message)
-    ? body.message.join(', ')
-    : body.message;
-  throw new Error(message ?? fallback);
-}
+const phoneAudio = new APIClient<PhoneAudio>(`${API}/phone-audio`);
 
-export async function fetchPhoneAudio(token: string): Promise<PhoneAudio[]> {
-  const res = await fetchWithAuth(token, `${API}/phone-audio`, { method: 'GET' });
-  await throwOnError(res, 'Failed to load the audio library');
-  return res.json() as Promise<PhoneAudio[]>;
+export function fetchPhoneAudio(token: string): Promise<PhoneAudio[]> {
+  return phoneAudio.getAll({ token, errorMessage: 'Failed to load the audio library' });
 }
 
 /**
@@ -41,6 +30,7 @@ export function uploadPhoneAudio(
   name: string,
   onProgress?: (fraction: number) => void,
 ): Promise<PhoneAudio> {
+  // XHR, not axios: unchanged (see above).
   return new Promise((resolve, reject) => {
     const form = new FormData();
     form.append('file', file);
@@ -86,28 +76,19 @@ export function uploadPhoneAudio(
   });
 }
 
-export async function renamePhoneAudio(
+export function renamePhoneAudio(
   token: string,
   id: number,
   name: string,
 ): Promise<PhoneAudio> {
-  const res = await fetchWithAuth(token, `${API}/phone-audio/${id}`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name }),
-  });
-  await throwOnError(res, 'Failed to rename');
-  return res.json() as Promise<PhoneAudio>;
+  return phoneAudio.patch(id, { name }, { token, errorMessage: 'Failed to rename' });
 }
 
-export async function deletePhoneAudio(
+export function deletePhoneAudio(
   token: string,
   id: number,
 ): Promise<void> {
-  const res = await fetchWithAuth(token, `${API}/phone-audio/${id}`, {
-    method: 'DELETE',
-  });
-  await throwOnError(res, 'Failed to delete');
+  return phoneAudio.delete(id, { token, errorMessage: 'Failed to delete' });
 }
 
 /** Playable URL. Token in the query string — an <audio> cannot send a header. */

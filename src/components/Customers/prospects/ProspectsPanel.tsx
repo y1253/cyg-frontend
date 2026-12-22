@@ -1,16 +1,14 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Megaphone, MessageSquareText, Phone } from 'lucide-react';
+import { Megaphone } from 'lucide-react';
 import type { Prospect } from '@/api/prospects';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { useProspectMessages, useProspects } from '@/hooks/useProspects';
-import { cn } from '@/lib/utils';
-import { fmtAgo, fmtDateTime } from '../customer-format';
-
-const CHANNEL_LABEL: Record<string, string> = { SMS: 'Text', WHATSAPP: 'WhatsApp', CALL: 'Call' };
+import { useProspects } from '@/hooks/intake/useProspects';
+import { fmtAgo } from '../customer-format';
+import { CHANNEL_LABEL } from './prospect-labels';
+import { Transcript } from './Transcript';
 
 /**
  * step12f: phones with NO account that texted, WhatsApped or called a receipt number and talked
@@ -106,50 +104,4 @@ function StatusBadge({ p }: { p: Prospect }) {
     return <Badge className="border-amber-200 bg-amber-50 text-amber-800" variant="outline">Offered</Badge>;
   }
   return <Badge variant="outline">Talking</Badge>;
-}
-
-function Transcript({ prospect: p }: { prospect: Prospect }) {
-  const { data = [], isLoading, isError } = useProspectMessages(p.id);
-  return (
-    <>
-      <DialogHeader>
-        <DialogTitle className="tabular-nums">{p.phone}</DialogTitle>
-        <DialogDescription>
-          First contact {fmtDateTime(p.createdAt)} by {(CHANNEL_LABEL[p.firstChannel] ?? p.firstChannel).toLowerCase()}
-          {p.customer && (
-            <>
-              {' · signed up as '}
-              <Link to={`/admin/customers/${p.customer.id}`} className="font-medium text-foreground hover:underline">
-                {p.customer.name.trim() || `customer #${p.customer.id}`}
-              </Link>
-            </>
-          )}
-        </DialogDescription>
-      </DialogHeader>
-      <div className="flex max-h-[60vh] flex-col gap-2 overflow-y-auto pr-1">
-        {isLoading && <div className="h-16 animate-pulse rounded-md bg-muted" />}
-        {isError && <p className="text-sm text-destructive">Could not load the conversation.</p>}
-        {!isLoading && !data.length && <p className="text-sm text-muted-foreground">No messages.</p>}
-        {data.map((m) => {
-          const ai = m.role === 'ASSISTANT';
-          return (
-            <div key={m.id} className={cn('flex flex-col', ai ? 'items-end' : 'items-start')}>
-              <div
-                className={cn(
-                  'max-w-[85%] rounded-2xl px-3 py-2 whitespace-pre-line',
-                  ai ? 'bg-indigo-600 text-white' : 'bg-muted',
-                )}
-              >
-                {m.text}
-              </div>
-              <span className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground">
-                {m.channel === 'CALL' ? <Phone size={11} /> : <MessageSquareText size={11} />}
-                {ai ? 'AI' : 'Them'} · {CHANNEL_LABEL[m.channel] ?? m.channel} · {fmtDateTime(m.createdAt)}
-              </span>
-            </div>
-          );
-        })}
-      </div>
-    </>
-  );
 }

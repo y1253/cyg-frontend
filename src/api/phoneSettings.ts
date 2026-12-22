@@ -1,7 +1,6 @@
-import { fetchWithAuth } from './client';
+import { APIClient, http } from './client';
 
 const API = '/api';
-const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
 /** One day's opening window. `"HH:mm"`, 24-hour — the value an `<input type="time">` gives. */
 export interface DayHours {
@@ -92,49 +91,41 @@ export interface CompanyPhoneSettingsResponse {
   placeholders: Placeholder[];
 }
 
-/** Nest's error body, so the server's message reaches the admin verbatim. */
-async function throwOnError(res: Response, fallback = 'Request failed') {
-  if (res.ok) return;
-  const body = (await res.json().catch(() => ({}))) as { message?: string | string[] };
-  const message = Array.isArray(body.message) ? body.message.join(', ') : body.message;
-  throw new Error(message ?? fallback);
-}
+/** One company's settings: `/api/phone-settings/companies/:companyId`. */
+const companySettings = new APIClient<CompanyPhoneSettingsResponse>(`${API}/phone-settings/companies`);
 
-export async function fetchPhoneDefaults(
+export function fetchPhoneDefaults(
   token: string,
 ): Promise<PhoneDefaultsResponse> {
-  const res = await fetchWithAuth(token, `${API}/phone-settings/defaults`, {
-    headers: JSON_HEADERS,
+  return http<PhoneDefaultsResponse>({
+    url: `${API}/phone-settings/defaults`,
+    token,
+    errorMessage: 'Could not load phone settings',
   });
-  await throwOnError(res, 'Could not load phone settings');
-  return res.json() as Promise<PhoneDefaultsResponse>;
 }
 
 /** Partial update. Fields are non-nullable here — the defaults have nothing to inherit. */
-export async function updatePhoneDefaults(
+export function updatePhoneDefaults(
   token: string,
   data: Partial<EffectivePhoneSettings>,
 ): Promise<PhoneDefaultsResponse> {
-  const res = await fetchWithAuth(token, `${API}/phone-settings/defaults`, {
+  return http<PhoneDefaultsResponse>({
     method: 'PATCH',
-    headers: JSON_HEADERS,
-    body: JSON.stringify(data),
+    url: `${API}/phone-settings/defaults`,
+    data,
+    token,
+    errorMessage: 'Could not save phone settings',
   });
-  await throwOnError(res, 'Could not save phone settings');
-  return res.json() as Promise<PhoneDefaultsResponse>;
 }
 
-export async function fetchCompanyPhoneSettings(
+export function fetchCompanyPhoneSettings(
   token: string,
   companyId: number,
 ): Promise<CompanyPhoneSettingsResponse> {
-  const res = await fetchWithAuth(
+  return companySettings.get(companyId, {
     token,
-    `${API}/phone-settings/companies/${companyId}`,
-    { headers: JSON_HEADERS },
-  );
-  await throwOnError(res, 'Could not load this company’s phone settings');
-  return res.json() as Promise<CompanyPhoneSettingsResponse>;
+    errorMessage: 'Could not load this company’s phone settings',
+  });
 }
 
 /**
@@ -143,45 +134,42 @@ export async function fetchCompanyPhoneSettings(
  * **Send `null` to clear an override**; omit a key to leave it untouched. The server
  * distinguishes the two with `hasOwnProperty`, so `JSON.stringify` dropping `undefined`
  * is exactly the behaviour we want — a field the form did not touch never appears.
+ * (axios serialises a plain object with `JSON.stringify` too.)
  */
-export async function updateCompanyPhoneSettings(
+export function updateCompanyPhoneSettings(
   token: string,
   companyId: number,
   data: Partial<PhoneSettingsOverrides>,
 ): Promise<CompanyPhoneSettingsResponse> {
-  const res = await fetchWithAuth(
+  return companySettings.patch(companyId, data, {
     token,
-    `${API}/phone-settings/companies/${companyId}`,
-    { method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify(data) },
-  );
-  await throwOnError(res, 'Could not save phone settings');
-  return res.json() as Promise<CompanyPhoneSettingsResponse>;
+    errorMessage: 'Could not save phone settings',
+  });
 }
 
 /** Clear every override so the company inherits the defaults again. */
-export async function resetCompanyPhoneSettings(
+export function resetCompanyPhoneSettings(
   token: string,
   companyId: number,
 ): Promise<CompanyPhoneSettingsResponse> {
-  const res = await fetchWithAuth(
+  return http<CompanyPhoneSettingsResponse>({
+    method: 'POST',
+    url: `${API}/phone-settings/companies/${companyId}/reset`,
     token,
-    `${API}/phone-settings/companies/${companyId}/reset`,
-    { method: 'POST', headers: JSON_HEADERS },
-  );
-  await throwOnError(res, 'Could not reset phone settings');
-  return res.json() as Promise<CompanyPhoneSettingsResponse>;
+    errorMessage: 'Could not reset phone settings',
+  });
 }
 
 /** "What would a caller actually hear?" — read-only; writes nothing. */
-export async function previewPhoneMessage(
+export function previewPhoneMessage(
   token: string,
   data: { template: string; companyId?: number; at?: string },
 ): Promise<{ text: string; isOpen: boolean }> {
-  const res = await fetchWithAuth(token, `${API}/phone-settings/preview`, {
+  return http<{ text: string; isOpen: boolean }>({
     method: 'POST',
-    headers: JSON_HEADERS,
-    body: JSON.stringify(data),
+    url: `${API}/phone-settings/preview`,
+    data,
+    token,
+    errorMessage: 'Could not build a preview',
   });
-  await throwOnError(res, 'Could not build a preview');
-  return res.json() as Promise<{ text: string; isOpen: boolean }>;
 }

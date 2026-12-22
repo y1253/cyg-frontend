@@ -1,6 +1,4 @@
-import { fetchWithAuth } from './client';
-
-const API = '/api';
+import { http } from './client';
 
 /** Mirrors `POLISH_KINDS` in the server's `polish-reply.dto.ts`. */
 export type PolishKind = 'email' | 'chat' | 'sms' | 'whatsapp';
@@ -22,20 +20,17 @@ export interface PolishReplyPayload {
 }
 
 // Ask the AI to polish a draft reply. Returns the polished plain text.
-export async function polishReply(
+export function polishReply(
   token: string,
   payload: PolishReplyPayload,
 ): Promise<{ polished: string }> {
-  const res = await fetchWithAuth(token, `${API}/ai/polish-reply`, {
+  return http({
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
+    url: '/api/ai/polish-reply',
+    data: payload,
+    token,
+    errorMessage: 'Failed to polish reply',
   });
-  if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { message?: string };
-    throw new Error(body.message ?? 'Failed to polish reply');
-  }
-  return res.json() as Promise<{ polished: string }>;
 }
 
 export interface AiConfig {
@@ -59,14 +54,17 @@ export interface AiConfig {
  * pressed is worse than one that is absent, because the user cannot tell a broken feature
  * from one the firm has chosen not to pay for.
  */
-export async function fetchAiConfig(token: string): Promise<AiConfig> {
-  const res = await fetchWithAuth(token, `${API}/ai/config`);
-  if (!res.ok) throw new Error('Could not read the AI settings');
-  return res.json() as Promise<AiConfig>;
+export function fetchAiConfig(token: string): Promise<AiConfig> {
+  return http({
+    url: '/api/ai/config',
+    token,
+    errorMessage: 'Could not read the AI settings',
+    serverMessage: false,
+  });
 }
 
 /** The user's own voice, as text. */
-export async function transcribeDictation(
+export function transcribeDictation(
   token: string,
   recording: Blob,
   filename: string,
@@ -74,36 +72,31 @@ export async function transcribeDictation(
   const form = new FormData();
   form.append('file', recording, filename);
   // No Content-Type header: the browser sets the multipart boundary itself.
-  const res = await fetchWithAuth(token, `${API}/ai/transcribe`, {
+  return http({
     method: 'POST',
-    body: form,
+    url: '/api/ai/transcribe',
+    data: form,
+    token,
+    errorMessage: 'Could not transcribe that recording',
   });
-  if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { message?: string };
-    throw new Error(body.message ?? 'Could not transcribe that recording');
-  }
-  return res.json() as Promise<{ text: string }>;
 }
 
 /** One received message, in English. */
-export async function translateToEnglish(
+export function translateToEnglish(
   token: string,
   text: string,
 ): Promise<{ translated: string }> {
-  const res = await fetchWithAuth(token, `${API}/ai/translate`, {
+  return http({
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text }),
+    url: '/api/ai/translate',
+    data: { text },
+    token,
+    errorMessage: 'Could not translate this message',
   });
-  if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { message?: string };
-    throw new Error(body.message ?? 'Could not translate this message');
-  }
-  return res.json() as Promise<{ translated: string }>;
 }
 
 /** Summarise one email attachment. */
-export async function summarizeEmailAttachment(
+export function summarizeEmailAttachment(
   token: string,
   companyId: number,
   messageId: string,
@@ -114,16 +107,12 @@ export async function summarizeEmailAttachment(
     filename: file.filename,
     size: String(file.size),
   });
-  const res = await fetchWithAuth(
-    token,
-    `${API}/communications/companies/${companyId}/emails/${encodeURIComponent(
+  return http({
+    method: 'POST',
+    url: `/api/communications/companies/${companyId}/emails/${encodeURIComponent(
       messageId,
     )}/attachments/${encodeURIComponent(attachmentId)}/summarize?${qs}`,
-    { method: 'POST' },
-  );
-  if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { message?: string };
-    throw new Error(body.message ?? 'Could not summarise that attachment');
-  }
-  return res.json() as Promise<{ summary: string }>;
+    token,
+    errorMessage: 'Could not summarise that attachment',
+  });
 }

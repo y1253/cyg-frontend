@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
-import { useDisconnectGmail } from '@/hooks/useDisconnectGmail';
+import { useDisconnectGmail } from '@/hooks/gmail/useDisconnectGmail';
 import { formatE164 } from '@/lib/phone';
 import type { GmailAccount } from '@/api/gmail';
 

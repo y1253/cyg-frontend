@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { WebcamCapture } from '../ui/WebcamCapture';
-import { useEnrollFace } from '../../hooks/useEnrollFace';
+import { useEnrollFace } from '@/hooks/users/useEnrollFace';
 import type { FaceBox } from '../../api/auth';
 import type { FrameMetrics, PoseTarget } from '../../lib/faceQuality';
 

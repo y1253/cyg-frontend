@@ -4,7 +4,7 @@ import { Bug, ChevronRight, Lightbulb, ListChecks } from 'lucide-react';
 import type { FeatureType } from '@/api/featureRequests';
 import { INCOMPLETE } from '@/api/staffRequests';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { useStaffRequests } from '@/hooks/useStaffRequests';
+import { useStaffRequests } from '@/hooks/feature-requests/useStaffRequests';
 import { cn } from '@/lib/utils';
 import { ReportDialog } from './ReportDialog';
 

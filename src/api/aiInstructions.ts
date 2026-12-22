@@ -1,6 +1,4 @@
-import { fetchWithAuth } from './client';
-
-const JSON_HEADERS = { 'Content-Type': 'application/json' };
+import { http } from './client';
 
 /** One block of the AI's instructions (step12, `AiInstruction`). */
 export interface AiInstruction {
@@ -54,48 +52,37 @@ export interface AiEscalation {
   changes: number;
 }
 
-async function failure(res: Response, fallback: string): Promise<Error> {
-  const body = (await res.json().catch(() => ({}))) as { message?: string | string[] };
-  const message = Array.isArray(body.message) ? body.message.join(', ') : body.message;
-  return new Error(message ?? fallback);
+export function fetchAiInstructions(token: string): Promise<AiInstruction[]> {
+  return http({ url: '/api/ai-instructions', token, errorMessage: 'Failed to load the AI instructions' });
 }
 
-export async function fetchAiInstructions(token: string): Promise<AiInstruction[]> {
-  const res = await fetchWithAuth(token, '/api/ai-instructions', { headers: JSON_HEADERS });
-  if (!res.ok) throw await failure(res, 'Failed to load the AI instructions');
-  return res.json() as Promise<AiInstruction[]>;
-}
-
-export async function updateAiInstruction(
+export function updateAiInstruction(
   token: string,
   id: number,
   data: { text: string; reason?: string },
 ): Promise<AiInstruction> {
-  const res = await fetchWithAuth(token, `/api/ai-instructions/${id}`, {
+  return http({
     method: 'PATCH',
-    headers: JSON_HEADERS,
-    body: JSON.stringify(data),
+    url: `/api/ai-instructions/${id}`,
+    data,
+    token,
+    errorMessage: 'Failed to save the instruction',
   });
-  if (!res.ok) throw await failure(res, 'Failed to save the instruction');
-  return res.json() as Promise<AiInstruction>;
 }
 
-export async function fetchAiInstructionChanges(token: string): Promise<AiInstructionChange[]> {
-  const res = await fetchWithAuth(token, '/api/ai-instructions/changes', { headers: JSON_HEADERS });
-  if (!res.ok) throw await failure(res, 'Failed to load the changes');
-  return res.json() as Promise<AiInstructionChange[]>;
+export function fetchAiInstructionChanges(token: string): Promise<AiInstructionChange[]> {
+  return http({ url: '/api/ai-instructions/changes', token, errorMessage: 'Failed to load the changes' });
 }
 
 export async function revertAiInstructionChange(token: string, changeId: number): Promise<void> {
-  const res = await fetchWithAuth(token, `/api/ai-instructions/changes/${changeId}/revert`, {
+  await http({
     method: 'POST',
-    headers: JSON_HEADERS,
+    url: `/api/ai-instructions/changes/${changeId}/revert`,
+    token,
+    errorMessage: 'Failed to revert the change',
   });
-  if (!res.ok) throw await failure(res, 'Failed to revert the change');
 }
 
-export async function fetchAiEscalations(token: string): Promise<AiEscalation[]> {
-  const res = await fetchWithAuth(token, '/api/ai-instructions/escalations', { headers: JSON_HEADERS });
-  if (!res.ok) throw await failure(res, 'Failed to load the checked problems');
-  return res.json() as Promise<AiEscalation[]>;
+export function fetchAiEscalations(token: string): Promise<AiEscalation[]> {
+  return http({ url: '/api/ai-instructions/escalations', token, errorMessage: 'Failed to load the checked problems' });
 }

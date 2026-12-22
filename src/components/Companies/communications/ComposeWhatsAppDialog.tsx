@@ -7,25 +7,24 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { useSendWhatsAppSmart } from '@/hooks/useSendWhatsAppSmart';
-import { useSendWhatsAppMedia } from '@/hooks/useSendWhatsAppMedia';
-import { useWhatsAppThread } from '@/hooks/useWhatsAppThread';
-import { useFileDrop } from '@/hooks/useFileDrop';
+import { useSendWhatsAppSmart } from '@/hooks/whatsapp/useSendWhatsAppSmart';
+import { useSendWhatsAppMedia } from '@/hooks/whatsapp/useSendWhatsAppMedia';
+import { useWhatsAppThread } from '@/hooks/whatsapp/useWhatsAppThread';
+import { useFileDrop } from '@/hooks/common/useFileDrop';
 import {
   WHATSAPP_CAPTION_LIMIT,
   fileAcceptsCaption,
   type WhatsAppSmartSendResult,
 } from '@/api/whatsapp';
 import { AttachRow } from '../AttachRow';
-import {
-  PolishBudgetToggle,
-  PolishButton,
-  PolishPanel,
-} from '../PolishPanel';
-import { useDraftPolish } from '@/hooks/useDraftPolish';
+import { PolishBudgetToggle } from '../PolishBudgetToggle';
+import { PolishButton } from '../PolishButton';
+import { PolishPanel } from '../PolishPanel';
+import { useDraftPolish } from '@/hooks/ai/useDraftPolish';
 import { whatsappBudget } from './polish-budget';
 import { DictateButton } from '../DictateButton';
-import { FileDropOverlay, UploadProgressBar } from '../ComposerBits';
+import { FileDropOverlay } from '../FileDropOverlay';
+import { UploadProgressBar } from '../UploadProgressBar';
 import { mergeAttachments } from '../message-utils';
 import { formatE164, toE164 } from '@/lib/phone';
 

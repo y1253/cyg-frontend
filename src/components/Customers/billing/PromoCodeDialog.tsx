@@ -14,7 +14,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { useSavePromoCode } from '@/hooks/useSavePromoCode';
+import { useSavePromoCode } from '@/hooks/billing/useSavePromoCode';
 import { cn } from '@/lib/utils';
 import { promoValueText } from './billing-format';
 

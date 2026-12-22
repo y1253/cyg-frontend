@@ -5,7 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { useAiModelPrices } from '@/hooks/useAiModelPrices';
+import { useAiModelPrices } from '@/hooks/costs/useAiModelPrices';
 import { cn } from '@/lib/utils';
 import { fmtAgo } from '../customer-format';
 import { ModelPriceDialog } from './ModelPriceDialog';

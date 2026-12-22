@@ -1,5 +1,4 @@
 import {
-  Check,
   CheckCheck,
   Grid3x3,
   Loader2,
@@ -13,47 +12,26 @@ import {
   Play,
   Building2,
   CornerDownRight,
-  Undo2,
   UserPlus,
   ArrowLeftRight,
-  UserMinus,
   Users,
   Volume2,
-  X,
 } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { useDraggable } from '@/hooks/useDraggable';
-import { useIsPhone } from '@/hooks/useMediaQuery';
+import { useRef, useState } from 'react';
+import { useDraggable } from '@/hooks/common/useDraggable';
+import { useIsPhone } from '@/hooks/common/useIsPhone';
 import type { ComposerPos } from '@/components/Companies/composer-layout';
 import { readCallPos, writeCallPos } from './call-position';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { formatE164 } from '@/lib/phone';
 import { useAuth } from '@/context/AuthContext';
-import {
-  completeCall,
-  declineWithText,
-  type ConferenceStatus,
-} from '@/api/phone';
+import { completeCall, declineWithText } from '@/api/phone';
 import { setInternalCallState } from '@/api/internalCalls';
-import { DTMF_KEYS, dtmfTones } from '@/lib/dtmf';
-import { playDtmfTone, unlockAudio } from '@/lib/notificationSound';
-import {
-  useSoftphone,
-  useSoftphoneActions,
-  type CompletePromptView,
-  type IncomingCallInfo,
-  type TransferView,
-} from '@/context/SoftphoneContext';
+import { useSoftphone, useSoftphoneActions } from '@/context/SoftphoneContext';
 import { TransferPicker } from '@/components/Phone/TransferPicker';
 import { AddCallPicker } from '@/components/Phone/AddCallPicker';
-import {
-  canMerge,
-  canSwap,
-  partyRows,
-  holdAllLabel,
-  showConferenceCard,
-} from '@/components/Phone/conference-parties';
+import { holdAllLabel, showConferenceCard } from '@/components/Phone/conference-parties';
 import {
   canQuickSwap,
   otherCallId,
@@ -63,10 +41,12 @@ import {
   switcherRows,
   waitingRow,
 } from '@/components/Phone/call-slots';
-import {
-  CallSwitcher,
-  WaitingCallBanner,
-} from '@/components/Phone/CallSwitcher';
+import { CallSwitcher } from '@/components/Phone/CallSwitcher';
+import { WaitingCallBanner } from '@/components/Phone/WaitingCallBanner';
+import { ConferenceCard } from './ConferenceCard';
+import { TransferringCard } from './TransferringCard';
+import { DialPad } from './DialPad';
+import { CompletePromptCard } from './CompletePromptCard';
 
 /**
  * One secondary in-call control. Icon over label.
@@ -800,401 +780,3 @@ export function CallOverlay() {
   );
 }
 
-/**
- * What the TRANSFERRING agent sees while their colleague's phone rings.
- *
- * Before this existed the overlay simply carried on reading "On call · mm:ss" until the
- * BYE landed — and then, because the transfer `<Dial><Sip>` forks an INVITE back to
- * every browser sharing the SIP credential, the agent was rung by the call they had just
- * handed over. This card is the visible half of that fix; the `'transferring'` phase
- * behind it is what actually suppresses the ring.
- *
- * Deliberately NOT the same card with a different label: none of Hold / Mute / Transfer /
- * Hang up mean anything here — there is no longer a bridge to act on — and leaving them
- * on screen would invite an agent to press them.
- */
-/**
- * Who else is on the call, and what can be done to each of them.
- *
- * Scrolls (`min-h-0 overflow-y-auto`) like the dial pad, and for the same reason: with
- * several parties this can outgrow a short viewport, and Hang up sits below it.
- *
- * The `⇄` swap shortcut appears ONLY at exactly two present parties, where "swap" has an
- * unambiguous meaning. With three it would be a guess about which two, and the per-party
- * hold buttons already say it precisely. See `conference-parties.ts`.
- */
-function ConferenceCard({
-  view,
-  onHoldParty,
-  onSwap,
-  onMerge,
-  onDrop,
-}: {
-  view: ConferenceStatus;
-  onHoldParty: (partyId: string, held: boolean) => void;
-  onSwap: () => void;
-  onMerge: () => void;
-  onDrop: (partyId: string) => void;
-}) {
-  const rows = partyRows(view);
-
-  return (
-    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t">
-      <ul className="divide-y">
-        {rows.map((row) => (
-          <li key={row.id} className="flex items-center gap-2 px-3 py-2">
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-medium">
-                {row.label}
-              </span>
-              <span
-                className={[
-                  'flex items-center gap-1 text-xs',
-                  row.state === 'held'
-                    ? 'text-amber-700'
-                    : row.state === 'gone'
-                      ? 'text-muted-foreground/60'
-                      : 'text-muted-foreground',
-                ].join(' ')}
-              >
-                {row.state === 'ringing' && (
-                  <Loader2 size={11} className="shrink-0 animate-spin" />
-                )}
-                {row.status}
-              </span>
-            </span>
-
-            {canSwap(view) && !row.held && row.state === 'connected' && (
-              <button
-                onClick={onSwap}
-                title="Talk to the other person instead"
-                className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                <ArrowLeftRight size={14} />
-              </button>
-            )}
-            <button
-              onClick={() => onHoldParty(row.id, !row.held)}
-              disabled={!row.canHold}
-              title={row.held ? `Bring ${row.label} back` : `Hold ${row.label}`}
-              className={[
-                'rounded-md p-1.5 disabled:cursor-not-allowed disabled:opacity-30',
-                row.held
-                  ? 'bg-amber-100 text-amber-800 hover:bg-amber-200'
-                  : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-              ].join(' ')}
-            >
-              {row.held ? <Play size={14} /> : <Pause size={14} />}
-            </button>
-            <button
-              onClick={() => onDrop(row.id)}
-              disabled={!row.canDrop}
-              title={`Remove ${row.label} from the call`}
-              className="rounded-md p-1.5 text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-30"
-            >
-              <UserMinus size={14} />
-            </button>
-          </li>
-        ))}
-      </ul>
-
-      {canMerge(view) && (
-        <div className="border-t p-2">
-          <button
-            onClick={onMerge}
-            className="flex w-full items-center justify-center gap-1.5 rounded-md bg-teal-50 px-3 py-2 text-xs font-medium text-teal-800 hover:bg-teal-100"
-          >
-            <Users size={14} />
-            Merge everyone
-          </button>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function TransferringCard({
-  info,
-  transfer,
-  canTakeBack,
-  onTakeBack,
-  onOpenCompany,
-  extra,
-}: {
-  info: IncomingCallInfo | null;
-  transfer: TransferView | null;
-  canTakeBack: boolean;
-  onTakeBack: () => void;
-  onOpenCompany: (companyId: number) => void;
-  /**
-   * The waiting-call banner and the call switcher, when there are other calls in hand.
-   *
-   * Null in the ordinary single-call transfer, which is what keeps this card exactly what
-   * it has always been. This branch returns early from the main shell, so without this
-   * the strip would not exist for the whole length of a transfer — leaving the agent with
-   * no way back to a caller they have parked.
-   */
-  extra?: ReactNode;
-}) {
-  const name = transfer?.target.name ?? 'your colleague';
-  const state = transfer?.state ?? 'ringing';
-  const done = state === 'answered';
-  const otherParty = info?.direction === 'outbound' ? info?.to : info?.from;
-
-  const headline =
-    state === 'answered'
-      ? 'Transfer complete'
-      : state === 'no-answer'
-        ? 'Nobody picked up'
-        : state === 'ended'
-          ? 'Transfer finished'
-          : 'Transferring…';
-
-  const detail =
-    state === 'answered'
-      ? `${name} picked up`
-      : state === 'no-answer'
-        ? `${name} did not answer — the caller was sent to voicemail`
-        : state === 'ended'
-          ? 'The call has ended'
-          : `Ringing ${name}…`;
-
-  return (
-    <div className="pointer-events-none fixed inset-x-0 top-4 z-[200] flex justify-center px-4">
-      <div
-        className={[
-          'pointer-events-auto w-full max-w-sm rounded-xl border bg-background shadow-2xl',
-          done ? 'border-green-400' : 'border-amber-300',
-        ].join(' ')}
-      >
-        <div className="flex items-start gap-3 p-4">
-          <div
-            className={[
-              'flex size-10 shrink-0 items-center justify-center rounded-full',
-              done
-                ? 'bg-green-100 text-green-700'
-                : 'bg-amber-100 text-amber-700',
-            ].join(' ')}
-          >
-            {done ? <Check size={18} /> : <PhoneForwarded size={18} />}
-          </div>
-
-          <div className="min-w-0 flex-1">
-            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              {headline}
-            </p>
-            <p className="truncate text-sm font-semibold">
-              {otherPartyName(info) ||
-                formatE164(otherParty) ||
-                info?.from ||
-                'Unknown caller'}
-            </p>
-            {info && (
-              <button
-                type="button"
-                onClick={() => onOpenCompany(info.companyId)}
-                className="mt-0.5 flex items-center gap-1 text-xs text-teal-700 hover:underline"
-              >
-                <Building2 size={12} />
-                <span className="truncate">{info.companyName}</span>
-              </button>
-            )}
-            <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
-              {state === 'ringing' && (
-                <Loader2 size={12} className="shrink-0 animate-spin" />
-              )}
-              <span className="truncate">{detail}</span>
-            </p>
-          </div>
-        </div>
-
-        {/*
-          Only offered while the fork this browser is holding is still live. Once the
-          colleague answers, SignalWire cancels our branch and there is nothing left to
-          accept — so the button disappears rather than failing when pressed.
-        */}
-        {canTakeBack && (
-          <div className="flex gap-2 border-t p-3">
-            <button
-              onClick={onTakeBack}
-              className="flex flex-1 items-center justify-center gap-1.5 rounded-md bg-muted px-3 py-2 text-sm font-medium hover:bg-muted/70"
-            >
-              <Undo2 size={14} />
-              Take it back
-            </button>
-          </div>
-        )}
-        {extra}
-      </div>
-    </div>
-  );
-}
-
-/**
- * The in-call keypad.
- *
- * ── WHY IT IS INLINE AND NOT A DIALOG ─────────────────────────────────────────
- * `TransferPicker` is a shadcn `Dialog` and gets away with it because a transfer ends the
- * agent's involvement in the call. A dial pad is the opposite: it is used *while listening
- * to an IVR*, so a focus trap and a page-blocking backdrop are exactly wrong — and
- * `DialogContent` portals at `z-50`, i.e. BEHIND this overlay's own `z-[200]`.
- *
- * Owns its own `digits` so the parent can drop them with a `key` when the call sid
- * changes, and so a re-render of the card does not churn them.
- */
-function DialPad({ onDigit }: { onDigit: (digit: string) => boolean }) {
-  const [digits, setDigits] = useState('');
-  const [failed, setFailed] = useState(false);
-  const ref = useRef<HTMLDivElement | null>(null);
-
-  // Focus on open, which is what makes the keyboard handler below reachable at all.
-  useEffect(() => {
-    ref.current?.focus();
-  }, []);
-
-  function press(key: string) {
-    // The context is normally unlocked by NotificationContext's one-shot global listener
-    // long before any call, but `resume()` is async — doing it here too costs nothing and
-    // covers a genuinely cold tab. Only the local beep depends on it; the digit does not.
-    unlockAudio();
-    const ok = onDigit(key);
-    if (!ok) {
-      setFailed(true);
-      return;
-    }
-    // Cleared on success, so a transient refusal does not leave the warning standing over
-    // a pad that is now working.
-    setFailed(false);
-    const tones = dtmfTones(key);
-    // Played for the same length the wire tone is held, or the echo stops meaning what it
-    // looks like it means.
-    if (tones) playDtmfTone(tones[0], tones[1], 160);
-    setDigits((prev) => prev + key);
-  }
-
-  return (
-    <div
-      ref={ref}
-      // ⚠️ tabIndex + a handler ON THIS CONTAINER, never a `window` listener. The overlay
-      // follows the user onto every page for the whole call, so a document-level handler
-      // would take digits typed into any field anywhere — and the usual
-      // `e.target instanceof HTMLInputElement` guard misses `contentEditable`, which is
-      // exactly what the email composer is. Scoping by focus makes that unreachable by
-      // construction. Not a focus trap: Tab still leaves.
-      tabIndex={-1}
-      onKeyDown={(e) => {
-        // Holding a key fires ~30 keydowns a second, which would be seconds of
-        // machine-gun DTMF into somebody's IVR.
-        if (e.repeat) return;
-        if (!(DTMF_KEYS as readonly string[]).includes(e.key)) return;
-        e.preventDefault();
-        press(e.key);
-      }}
-      // `min-h-0` is load-bearing: a flex child defaults to `min-height:auto`, which
-      // defeats `overflow-y-auto` and would let the card grow past the viewport and push
-      // Hang up off-screen. `overscroll-contain` stops a scroll here chaining to the page
-      // behind an overlay that is deliberately not modal.
-      className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t px-3 pb-3 pt-2 outline-none"
-    >
-      <div className="mb-2 flex h-6 items-center justify-between gap-2">
-        <span className="shrink-0 text-[11px] uppercase tracking-wide text-muted-foreground">
-          {failed ? 'Tones unavailable' : 'Sent'}
-        </span>
-        {failed ? (
-          <span className="truncate text-xs text-amber-700">
-            This call did not negotiate tone support
-          </span>
-        ) : (
-          // Tail-clipped rather than wrapped: an unbounded string in a flex row would
-          // stretch the pad below it. There is deliberately no backspace — a sent digit
-          // cannot be recalled, and a delete key would imply otherwise.
-          <span className="truncate text-right font-mono text-sm tabular-nums text-muted-foreground">
-            {digits.slice(-24)}
-          </span>
-        )}
-      </div>
-
-      <div className="grid grid-cols-3 gap-2">
-        {DTMF_KEYS.map((key) => (
-          <button
-            key={key}
-            type="button"
-            onClick={() => press(key)}
-            className="rounded-md bg-muted py-2.5 text-base font-medium tabular-nums hover:bg-muted/70 active:bg-muted/50"
-          >
-            {key}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/**
- * "That call is done" — offered for five seconds after the OTHER side hangs up.
- *
- * ── WHY ONLY THAT ENDING ───────────────────────────────────────────────────────
- * The two endings are not symmetric. An agent who hangs up has "End & complete" under
- * their cursor at the moment they decide the call is finished. An agent whose caller
- * hangs up first has the whole card vanish out from under them, and the only route back
- * to that row is to go and find it in the inbox — which is exactly the friction that
- * leaves calls sitting uncompleted.
- *
- * ⚠️ It dismisses ITSELF. The card it replaces disappeared without being asked to, so a
- * replacement that demanded a click to get rid of would be a strictly worse trade. The
- * countdown is shown rather than implied so the five seconds do not feel like a glitch.
- */
-function CompletePromptCard({ prompt }: { prompt: CompletePromptView }) {
-  const { completeEndedCall, dismissCompletePrompt } = useSoftphoneActions();
-  const [left, setLeft] = useState(() =>
-    Math.max(0, Math.ceil((prompt.until - Date.now()) / 1000)),
-  );
-
-  // Derived from the deadline on every tick rather than decremented, so a throttled
-  // background tab cannot leave the number stuck at 4 over a card that is already gone.
-  useEffect(() => {
-    const id = setInterval(
-      () => setLeft(Math.max(0, Math.ceil((prompt.until - Date.now()) / 1000))),
-      250,
-    );
-    return () => clearInterval(id);
-  }, [prompt.until]);
-
-  return (
-    <div className="fixed bottom-4 right-4 z-[200] w-[22rem] max-w-[calc(100vw-2rem)] rounded-xl border bg-background shadow-2xl">
-      <div className="flex items-start gap-3 p-4">
-        <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-slate-200 text-slate-700">
-          <PhoneOff size={18} />
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            Call ended
-          </p>
-          <p className="truncate text-sm font-semibold">{prompt.peer}</p>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            They hung up. Clear it off the list?
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={dismissCompletePrompt}
-          aria-label="Dismiss"
-          className="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted"
-        >
-          <X size={15} />
-        </button>
-      </div>
-      <div className="px-4 pb-4">
-        <button
-          type="button"
-          onClick={completeEndedCall}
-          className="flex w-full items-center justify-center gap-1.5 rounded-md bg-slate-700 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-600"
-        >
-          <CheckCheck size={15} />
-          Mark complete
-          <span className="ml-1 tabular-nums opacity-70">({left})</span>
-        </button>
-      </div>
-    </div>
-  );
-}

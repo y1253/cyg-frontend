@@ -2,8 +2,8 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ExternalLink, Globe } from 'lucide-react';
 import { CUSTOMER_SITE_GROUPS, CUSTOMER_SITE_TABS, groupOf, tabHref, type CustomerSiteTab } from './customer-site-tabs';
-import { useAiRulePendingCount } from '@/hooks/useAiRules';
-import { useFeatureRequestOpenCount } from '@/hooks/useFeatureRequests';
+import { useAiRulePendingCount } from '@/hooks/ai-review/useAiRulePendingCount';
+import { useFeatureRequestOpenCount } from '@/hooks/feature-requests/useFeatureRequestOpenCount';
 import { cn } from '@/lib/utils';
 
 /**

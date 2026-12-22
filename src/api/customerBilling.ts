@@ -1,7 +1,6 @@
-import { fetchWithAuth } from './client';
+import { http } from './client';
 
 const API = '/api';
-const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
 // ── Plan ─────────────────────────────────────────────────────────────────────
 
@@ -168,69 +167,64 @@ export interface CustomerPaymentsResponse {
   paidCount: number;
 }
 
-/** Nest's error body, so the server's message reaches the admin verbatim. */
-async function throwOnError(res: Response, fallback = 'Request failed') {
-  if (res.ok) return;
-  const body = (await res.json().catch(() => ({}))) as { message?: string | string[] };
-  const message = Array.isArray(body.message) ? body.message.join(', ') : body.message;
-  throw new Error(message ?? fallback);
+export function fetchSubscriptionPlan(token: string): Promise<SubscriptionPlan> {
+  return http({ url: `${API}/customer-billing/plan`, token, errorMessage: 'Could not load the plan' });
 }
 
-export async function fetchSubscriptionPlan(token: string): Promise<SubscriptionPlan> {
-  const res = await fetchWithAuth(token, `${API}/customer-billing/plan`);
-  await throwOnError(res, 'Could not load the plan');
-  return res.json() as Promise<SubscriptionPlan>;
-}
-
-export async function updateSubscriptionPlan(
+export function updateSubscriptionPlan(
   token: string,
   data: Partial<SubscriptionPlanInput>,
 ): Promise<SubscriptionPlan> {
-  const res = await fetchWithAuth(token, `${API}/customer-billing/plan`, {
+  return http({
     method: 'PATCH',
-    headers: JSON_HEADERS,
-    body: JSON.stringify(data),
+    url: `${API}/customer-billing/plan`,
+    data,
+    token,
+    errorMessage: 'Could not save the plan',
   });
-  await throwOnError(res, 'Could not save the plan');
-  return res.json() as Promise<SubscriptionPlan>;
 }
 
-export async function fetchSubscriptions(token: string, status: SubscriptionFilter = 'all'): Promise<SubscriptionsResponse> {
-  const res = await fetchWithAuth(token, `${API}/customer-billing/subscriptions?status=${status}`);
-  await throwOnError(res, 'Could not load subscriptions');
-  return res.json() as Promise<SubscriptionsResponse>;
+export function fetchSubscriptions(token: string, status: SubscriptionFilter = 'all'): Promise<SubscriptionsResponse> {
+  return http({
+    url: `${API}/customer-billing/subscriptions?status=${status}`,
+    token,
+    errorMessage: 'Could not load subscriptions',
+  });
 }
 
-export async function fetchCustomerSubscription(token: string, customerId: number): Promise<CustomerSubscriptionRow> {
-  const res = await fetchWithAuth(token, `${API}/customer-billing/subscriptions/${customerId}`);
-  await throwOnError(res, 'Could not load the subscription');
-  return res.json() as Promise<CustomerSubscriptionRow>;
+export function fetchCustomerSubscription(token: string, customerId: number): Promise<CustomerSubscriptionRow> {
+  return http({
+    url: `${API}/customer-billing/subscriptions/${customerId}`,
+    token,
+    errorMessage: 'Could not load the subscription',
+  });
 }
 
 /** null = back to the plan's limit. */
-export async function setCustomerTransactionLimit(
+export function setCustomerTransactionLimit(
   token: string,
   customerId: number,
   transactionLimit: number | null,
 ): Promise<CustomerSubscriptionRow> {
-  const res = await fetchWithAuth(token, `${API}/customer-billing/subscriptions/${customerId}/limit`, {
+  return http({
     method: 'PATCH',
-    headers: JSON_HEADERS,
-    body: JSON.stringify({ transactionLimit }),
+    url: `${API}/customer-billing/subscriptions/${customerId}/limit`,
+    data: { transactionLimit },
+    token,
+    errorMessage: 'Could not save the limit',
   });
-  await throwOnError(res, 'Could not save the limit');
-  return res.json() as Promise<CustomerSubscriptionRow>;
 }
 
-export async function restartCustomerTrial(token: string, customerId: number): Promise<CustomerSubscriptionRow> {
-  const res = await fetchWithAuth(token, `${API}/customer-billing/subscriptions/${customerId}/restart-trial`, {
+export function restartCustomerTrial(token: string, customerId: number): Promise<CustomerSubscriptionRow> {
+  return http({
     method: 'POST',
+    url: `${API}/customer-billing/subscriptions/${customerId}/restart-trial`,
+    token,
+    errorMessage: 'Could not restart the trial',
   });
-  await throwOnError(res, 'Could not restart the trial');
-  return res.json() as Promise<CustomerSubscriptionRow>;
 }
 
-export async function fetchBillingTransactions(
+export function fetchBillingTransactions(
   token: string,
   opts: { status?: BillingTransactionStatus | null; customerId?: number } = {},
 ): Promise<BillingTransactionsResponse> {
@@ -238,46 +232,46 @@ export async function fetchBillingTransactions(
   if (opts.status) q.set('status', opts.status);
   if (opts.customerId) q.set('customerId', String(opts.customerId));
   const qs = q.toString();
-  const res = await fetchWithAuth(token, `${API}/customer-billing/transactions${qs ? `?${qs}` : ''}`);
-  await throwOnError(res, 'Could not load transactions');
-  return res.json() as Promise<BillingTransactionsResponse>;
+  return http({
+    url: `${API}/customer-billing/transactions${qs ? `?${qs}` : ''}`,
+    token,
+    errorMessage: 'Could not load transactions',
+  });
 }
 
-export async function fetchPromoCodes(token: string): Promise<PromoCode[]> {
-  const res = await fetchWithAuth(token, `${API}/customer-billing/promo-codes`);
-  await throwOnError(res, 'Could not load promo codes');
-  return res.json() as Promise<PromoCode[]>;
+export function fetchPromoCodes(token: string): Promise<PromoCode[]> {
+  return http({ url: `${API}/customer-billing/promo-codes`, token, errorMessage: 'Could not load promo codes' });
 }
 
-export async function savePromoCode(
+export function savePromoCode(
   token: string,
   data: Partial<PromoCodeInput> & { id?: number },
 ): Promise<PromoCode> {
   const { id, ...body } = data;
-  const res = await fetchWithAuth(
+  return http({
+    method: id ? 'PATCH' : 'POST',
+    url: id ? `${API}/customer-billing/promo-codes/${id}` : `${API}/customer-billing/promo-codes`,
+    data: body,
     token,
-    id ? `${API}/customer-billing/promo-codes/${id}` : `${API}/customer-billing/promo-codes`,
-    { method: id ? 'PATCH' : 'POST', headers: JSON_HEADERS, body: JSON.stringify(body) },
-  );
-  await throwOnError(res, 'Could not save the promo code');
-  return res.json() as Promise<PromoCode>;
+    errorMessage: 'Could not save the promo code',
+  });
 }
 
 export async function deletePromoCode(token: string, id: number): Promise<void> {
-  const res = await fetchWithAuth(token, `${API}/customer-billing/promo-codes/${id}`, {
+  await http({
     method: 'DELETE',
+    url: `${API}/customer-billing/promo-codes/${id}`,
+    token,
+    errorMessage: 'Could not delete the promo code',
   });
-  await throwOnError(res, 'Could not delete the promo code');
 }
 
-export async function fetchCustomerPayments(
+export function fetchCustomerPayments(
   token: string,
   customerId?: number,
 ): Promise<CustomerPaymentsResponse> {
   const q = customerId ? `?customerId=${customerId}` : '';
-  const res = await fetchWithAuth(token, `${API}/customer-billing/payments${q}`);
-  await throwOnError(res, 'Could not load payments');
-  return res.json() as Promise<CustomerPaymentsResponse>;
+  return http({ url: `${API}/customer-billing/payments${q}`, token, errorMessage: 'Could not load payments' });
 }
 
 /** "$12.50" in the price's own currency. */

@@ -5,7 +5,7 @@ import {
   type FrameMetrics,
   type PoseTarget,
 } from '../../lib/faceQuality';
-import { useFaceCaptureGate } from '../../hooks/useFaceCaptureGate';
+import { useFaceCaptureGate } from '@/hooks/users/useFaceCaptureGate';
 
 /** How long to wait before offering a manual shutter as an escape hatch. */
 const MANUAL_FALLBACK_MS = 8000;

@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { UntilAction } from '@/api/completeUntil';
 import {
-  AlertCircle, ArrowLeft, Check, CheckCheck, CheckCircle2, Clock, MailOpen, MessageCircle,
-  Mic, Phone, Printer, Reply, Send, X,
+  ArrowLeft, CheckCircle2, Clock, MailOpen, MessageCircle,
+  Phone, Printer, Send, X,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -11,36 +11,31 @@ import { Textarea } from '@/components/ui/textarea';
 import {
   WHATSAPP_CAPTION_LIMIT,
   fileAcceptsCaption,
-  formatVoiceDuration,
   formatWhatsAppNumber,
-  whatsappMediaUrl,
   whatsappPreviewText,
   type WhatsAppItem,
   type WhatsAppOutboxItem,
 } from '@/api/whatsapp';
-import { useWhatsAppThread } from '@/hooks/useWhatsAppThread';
-import { useSendWhatsApp } from '@/hooks/useSendWhatsApp';
-import { useSendWhatsAppMedia } from '@/hooks/useSendWhatsAppMedia';
-import { useSendWhatsAppSmart } from '@/hooks/useSendWhatsAppSmart';
-import { useWhatsAppOutboxAction } from '@/hooks/useWhatsAppOutboxAction';
-import { useMarkWhatsAppItem } from '@/hooks/useMarkWhatsAppItem';
-import { AttachmentChip } from '../AttachmentPreview';
+import { useWhatsAppThread } from '@/hooks/whatsapp/useWhatsAppThread';
+import { useSendWhatsApp } from '@/hooks/whatsapp/useSendWhatsApp';
+import { useSendWhatsAppMedia } from '@/hooks/whatsapp/useSendWhatsAppMedia';
+import { useSendWhatsAppSmart } from '@/hooks/whatsapp/useSendWhatsAppSmart';
+import { useWhatsAppOutboxAction } from '@/hooks/whatsapp/useWhatsAppOutboxAction';
+import { useMarkWhatsAppItem } from '@/hooks/whatsapp/useMarkWhatsAppItem';
 import { AttachRow } from '../AttachRow';
-import { FileDropOverlay, UploadProgressBar } from '../ComposerBits';
-import { useFileDrop } from '@/hooks/useFileDrop';
+import { FileDropOverlay } from '../FileDropOverlay';
+import { UploadProgressBar } from '../UploadProgressBar';
+import { useFileDrop } from '@/hooks/common/useFileDrop';
 import { mergeAttachments } from '../message-utils';
 import { escapeHtml, formatEmailDate, openPrintWindow } from '../message-utils';
-import {
-  PolishBudgetToggle,
-  PolishButton,
-  PolishPanel,
-} from '../PolishPanel';
-import { useDraftPolish } from '@/hooks/useDraftPolish';
+import { PolishBudgetToggle } from '../PolishBudgetToggle';
+import { PolishButton } from '../PolishButton';
+import { PolishPanel } from '../PolishPanel';
+import { useDraftPolish } from '@/hooks/ai/useDraftPolish';
 import { threadPolishContext, whatsappBudget } from './polish-budget';
 import { DictateButton } from '../DictateButton';
 import { makeIsFuture } from './thread-dim';
 import { useHoldAnchorInView } from './useHoldAnchorInView';
-import { ANCHOR_RING } from './anchor-style';
 import {
   PENDING_PREFIX,
   isPendingId,
@@ -48,13 +43,13 @@ import {
   outboxLabel,
   type PendingMeta,
 } from './pending-sends';
-import { usePendingSends } from '@/hooks/usePendingSends';
-import { useTranslation } from '@/hooks/useTranslation';
-import { TranslateControl } from './TranslatePanel';
-import { VoiceTranscript } from './VoiceTranscript';
+import { usePendingSends } from '@/hooks/communications/usePendingSends';
+import { useTranslation } from '@/hooks/ai/useTranslation';
 import { countMarkableUpTo } from './complete-until';
 import type { CompleteTarget, ItemKind } from './types';
 import { StickyCommsBar } from './StickyCommsBar';
+import { WhatsAppBubble } from './WhatsAppBubble';
+import { whatsappBubblePreview } from './whatsapp-bubble-preview';
 
 /**
  * One WhatsApp conversation, frozen at the message that was clicked.
@@ -798,342 +793,6 @@ export function WhatsAppThreadView({
   );
 }
 
-/** Delivery ticks, WhatsApp's own idiom: one grey, two grey, two blue. */
-function DeliveryTicks({ message: m }: { message: WhatsAppItem }) {
-  if (m.direction !== 'outbound' || !m.status) return null;
-  switch (m.status) {
-    case 'sent':
-      return <Check size={12} className="inline text-muted-foreground" aria-label="Sent" />;
-    case 'delivered':
-      return <CheckCheck size={12} className="inline text-muted-foreground" aria-label="Delivered" />;
-    case 'read':
-      return <CheckCheck size={12} className="inline text-sky-500" aria-label="Read" />;
-    case 'failed':
-      return (
-        <span className="inline-flex items-center gap-0.5 text-destructive">
-          <AlertCircle size={11} /> Not delivered{m.errorCode ? ` (${m.errorCode})` : ''}
-        </span>
-      );
-  }
-}
-
-function MediaUnavailable({ message: m }: { message: WhatsAppItem }) {
-  const label = whatsappPreviewText({ type: m.type, body: null, isVoice: m.isVoice });
-  return (
-    <span className="italic opacity-80">
-      {m.mediaStatus === 'failed' ? `${label} unavailable` : `${label} — downloading…`}
-    </span>
-  );
-}
-
-function BubbleContent({
-  message: m,
-  token,
-  companyId,
-}: {
-  message: WhatsAppItem;
-  token: string | null;
-  companyId: number;
-}) {
-  const ready = m.mediaStatus === 'ready' && !!token;
-  const caption = m.body ? <span className="whitespace-pre-wrap break-words">{m.body}</span> : null;
-
-  switch (m.type) {
-    case 'audio':
-      return ready ? (
-        <div className="flex min-w-[16rem] flex-col gap-1">
-          <span className="flex items-center gap-1 text-xs font-medium opacity-80">
-            <Mic size={12} />
-            {m.isVoice ? 'Voice message' : 'Audio'}
-            {m.durationSec != null && ` · ${formatVoiceDuration(m.durationSec)}`}
-          </span>
-          {/* The mp3 made on the server; plays in every browser, and Range makes it seekable. */}
-          <audio
-            controls
-            preload="metadata"
-            src={whatsappMediaUrl(token, m.messageId, { playback: true })}
-            className="h-9 w-full"
-          />
-          <VoiceTranscript companyId={companyId} message={m} />
-        </div>
-      ) : (
-        <MediaUnavailable message={m} />
-      );
-    case 'image':
-    case 'sticker':
-      return ready ? (
-        <div className="flex flex-col gap-1">
-          <a href={whatsappMediaUrl(token, m.messageId)} target="_blank" rel="noreferrer">
-            <img
-              src={whatsappMediaUrl(token, m.messageId)}
-              alt={caption ? (m.body ?? '') : m.type === 'sticker' ? 'Sticker' : 'Photo'}
-              loading="lazy"
-              decoding="async"
-              className={m.type === 'sticker' ? 'h-32 w-32 object-contain' : 'max-h-72 rounded-lg'}
-            />
-          </a>
-          {caption}
-        </div>
-      ) : (
-        <MediaUnavailable message={m} />
-      );
-    case 'video':
-      return ready ? (
-        <div className="flex flex-col gap-1">
-          <video
-            controls
-            preload="metadata"
-            src={whatsappMediaUrl(token, m.messageId)}
-            className="max-h-72 rounded-lg"
-          />
-          {caption}
-        </div>
-      ) : (
-        <MediaUnavailable message={m} />
-      );
-    case 'document':
-      return ready ? (
-        <div className="flex flex-col gap-1">
-          <AttachmentChip
-            url={whatsappMediaUrl(token, m.messageId)}
-            downloadUrl={whatsappMediaUrl(token, m.messageId, { download: true })}
-            mimeType={m.mimeType ?? 'application/octet-stream'}
-            filename={m.filename ?? 'Document'}
-          />
-          {caption}
-        </div>
-      ) : (
-        <MediaUnavailable message={m} />
-      );
-    default:
-      return (
-        <span className={m.body ? 'whitespace-pre-wrap break-words' : 'italic opacity-80'}>
-          {whatsappPreviewText(m)}
-        </span>
-      );
-  }
-}
-
-/** One message. Ours on the right, theirs on the left. */
-/** A one-line stand-in for a message with no text of its own. Local: exporting it from a
- *  component file breaks fast refresh. */
-function whatsappBubblePreview(m: WhatsAppItem): string {
-  if (m.isVoice) return 'Voice message';
-  if (m.hasMedia) return m.filename ?? 'Attachment';
-  return '(no text)';
-}
-
-function WhatsAppBubble({
-  message: m,
-  token,
-  companyId,
-  dimmed,
-  anchorRef,
-  isAnchor,
-  pending,
-  onRetry,
-  onDiscard,
-  translation,
-  onReply,
-  onCompleteUntil,
-  onReadUntil,
-  quotedOf,
-  onNavigateToMessage,
-}: {
-  message: WhatsAppItem;
-  token: string | null;
-  companyId: number;
-  dimmed: boolean;
-  anchorRef?: React.Ref<HTMLDivElement>;
-  /** THE message the reader opened. See `ANCHOR_RING`. */
-  isAnchor?: boolean;
-  /**
-   * Set while THIS browser is still uploading the message. A failed send keeps its
-   * bubble rather than vanishing — see `PendingMeta`.
-   */
-  pending?: PendingMeta;
-  onRetry: () => void;
-  onDiscard: () => void;
-  translation: ReturnType<typeof useTranslation>;
-  /** Go to this message: it becomes the anchor, and the composer quotes it. */
-  onReply: () => void;
-  /** Complete this message and everything above it. */
-  onCompleteUntil: () => void;
-  onReadUntil: () => void;
-  /** Resolve `replyToMessageId` against the loaded thread. */
-  quotedOf: (m: WhatsAppItem) => WhatsAppItem | null;
-  /** Go to the quoted original. Same path the Reply arrow takes, as in `ChatBubble`. */
-  onNavigateToMessage: (m: WhatsAppItem) => void;
-}) {
-  const own = m.direction === 'outbound';
-  const quoted = quotedOf(m);
-  // Resolved, and real: an optimistic row carries a synthetic id that must never be
-  // written to the persisted anchor.
-  const canJumpToQuoted = !!quoted && !isPendingId(quoted.id);
-  const failed = pending?.sendState === 'failed';
-  return (
-    <div
-      ref={anchorRef}
-      className={[
-        'flex flex-col gap-1 transition-opacity',
-        own ? 'items-end' : 'items-start',
-        dimmed ? 'opacity-50' : '',
-        // Sending is dimmed; FAILED is not — a failure must be more visible than the
-        // messages around it, not less.
-        pending && !failed ? 'opacity-70' : '',
-      ].join(' ')}
-    >
-      {/* The bubble and its hover action share a row — `ChatBubble`'s shape. Reversed for
-          our own messages so the button sits on the inside edge, not the margin. */}
-      <div
-        className={[
-          'group/msg flex max-w-[75%] items-center gap-1.5',
-          own ? 'flex-row-reverse' : '',
-        ].join(' ')}
-      >
-        <div
-          className={[
-            'min-w-0 rounded-2xl px-3 py-2 text-sm',
-          isAnchor ? ANCHOR_RING : '',
-            own ? 'bg-emerald-100 text-emerald-950' : 'bg-muted text-foreground',
-          ].join(' ')}
-        >
-          {/* The quoted original, above the reply — what WhatsApp itself draws. A quote
-              whose target is outside the loaded page degrades to a label rather than
-              costing a lookup per bubble, the same trade `ChatBubble` makes. */}
-          {m.replyToMessageId !== null && (
-            <div
-              // Click to go to the original, exactly as `ChatBubble` does. Inert when the
-              // target is outside the loaded page (nothing to jump to) or is an optimistic
-              // row — a `pending:` id must never reach the anchor, which is persisted.
-              role={canJumpToQuoted ? 'button' : undefined}
-              title={canJumpToQuoted ? 'Go to this message' : undefined}
-              onClick={
-                canJumpToQuoted ? () => onNavigateToMessage(quoted) : undefined
-              }
-              className={[
-                'mb-1.5 border-l-2 pl-2 text-xs',
-                own ? 'border-emerald-500/60' : 'border-muted-foreground/40',
-                canJumpToQuoted ? 'cursor-pointer hover:opacity-80' : '',
-              ].join(' ')}
-            >
-              {quoted ? (
-                <span className="line-clamp-2 opacity-70">
-                  {quoted.body || whatsappBubblePreview(quoted)}
-                </span>
-              ) : (
-                <span className="italic opacity-60">Quoted a message</span>
-              )}
-            </div>
-          )}
-          {/* A message still uploading has no server media to fetch, so it renders from
-              the local file — the picture is on screen the instant Send is pressed. */}
-          {pending?.previews.map((url) => (
-            <img
-              key={url}
-              src={url}
-              alt=""
-              className="mb-1 max-h-48 w-auto rounded-lg object-contain"
-            />
-          ))}
-          {pending ? (
-            <span className="whitespace-pre-wrap break-words">
-              {m.body || (m.filename ?? '')}
-            </span>
-          ) : (
-            <BubbleContent message={m} token={token} companyId={companyId} />
-          )}
-        </div>
-        {/* ⚠️ Hidden while pending: none of these can act on a row the server has never
-            seen — reply needs a real `messageId`, and the two till-here actions would
-            post an id no route can resolve. */}
-        {!pending && (
-          <button
-            type="button"
-            title="Reply to this message"
-            aria-label="Reply to this message"
-            onClick={onReply}
-            className="shrink-0 rounded p-1 text-muted-foreground opacity-0 hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-hover/msg:opacity-100"
-          >
-            <Reply size={13} />
-          </button>
-        )}
-        {!pending && (
-          <button
-            type="button"
-            title="Mark everything up to here read"
-            aria-label="Mark everything up to here read"
-            onClick={onReadUntil}
-            className="shrink-0 rounded p-1 text-muted-foreground opacity-0 hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-hover/msg:opacity-100"
-          >
-            <MailOpen size={13} />
-          </button>
-        )}
-        {!pending && (
-          <button
-            type="button"
-            title="Mark everything up to here complete"
-            aria-label="Mark everything up to here complete"
-            onClick={onCompleteUntil}
-            className="shrink-0 rounded p-1 text-muted-foreground opacity-0 hover:bg-muted hover:text-blue-700 focus-visible:opacity-100 group-hover/msg:opacity-100"
-          >
-            <CheckCheck size={13} />
-          </button>
-        )}
-      </div>
-      {/* Offered on messages the CUSTOMER wrote — ours are already in the language we
-          chose. A voice note's `body` is null until it is transcribed, and the control
-          hides itself when there is no text, so the two features compose without either
-          knowing about the other. */}
-      {!own && !pending && (
-        <TranslateControl
-          id={m.id}
-          text={m.body ?? ''}
-          translation={translation.textFor(m.id)}
-          busy={translation.isBusy(m.id)}
-          error={translation.errorFor(m.id)}
-          shown={translation.isShown(m.id)}
-          onToggle={(id, text) => void translation.toggle(id, text)}
-        />
-      )}
-      <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
-        {pending ? (
-          failed ? (
-            <>
-              <span className="font-medium text-destructive">
-                Not sent{pending.error ? ` — ${pending.error}` : ''}
-              </span>
-              <button
-                type="button"
-                onClick={onRetry}
-                className="font-medium text-emerald-700 underline-offset-2 hover:underline"
-              >
-                Retry
-              </button>
-              <button
-                type="button"
-                onClick={onDiscard}
-                className="text-muted-foreground underline-offset-2 hover:underline"
-              >
-                Discard
-              </button>
-            </>
-          ) : (
-            <>
-              <Clock size={10} className="shrink-0" />
-              {pending.stateLabel ?? 'Sending…'}
-            </>
-          )
-        ) : (
-          <>
-            {formatEmailDate(m.at)}
-            <DeliveryTicks message={m} />
-          </>
-        )}
-      </span>
-    </div>
-  );
-}
 
 /**
  * Smart-send rows carry the `pending:` prefix ON PURPOSE, so every guard that already

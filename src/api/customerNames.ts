@@ -1,4 +1,5 @@
-import { fetchWithAuth } from './client';
+import type { AxiosRequestConfig } from 'axios';
+import { http, isHttpError } from './client';
 import type { BankCell, BankColumn } from './bankTransactions';
 
 /**
@@ -131,20 +132,25 @@ export class NamesApiError extends Error {
 
 const base = (companyId: number) => `/api/companies/${companyId}/customer-rules`;
 
-async function call(token: string, url: string, init: RequestInit, fallback: string) {
-  const res = await fetchWithAuth(token, url, init);
-  const body = (await res.json().catch(() => null)) as
-    | (NamesFull & { message?: string | string[] })
-    | null;
-  if (!res.ok) {
-    const msg = Array.isArray(body?.message) ? body.message.join(', ') : body?.message;
-    throw new NamesApiError(msg || fallback, res.status);
+/**
+ * One Rules-tab call. A failure the server answered becomes a `NamesApiError` with the
+ * customer API's message (an array joined by ", ") or `fallback`, and its status.
+ */
+async function request<T>(config: AxiosRequestConfig, fallback: string): Promise<T> {
+  try {
+    return await http<T>({ ...config, errorMessage: fallback });
+  } catch (e) {
+    if (isHttpError(e)) throw new NamesApiError(e.message, e.status);
+    throw e;
   }
-  return body as NamesFull | null;
+}
+
+function call(token: string, config: AxiosRequestConfig, fallback: string) {
+  return request<NamesFull | null>({ ...config, token }, fallback);
 }
 
 export function fetchNamesFull(token: string, companyId: number) {
-  return call(token, `${base(companyId)}/names-full`, {}, 'Failed to load the names');
+  return call(token, { url: `${base(companyId)}/names-full` }, 'Failed to load the names');
 }
 
 /**
@@ -178,15 +184,10 @@ export async function fetchNamesPage(
 ): Promise<NamesPage | null> {
   const qs = new URLSearchParams({ offset: String(offset), limit: '40' });
   if (q) qs.set('q', q);
-  const res = await fetchWithAuth(token, `${base(companyId)}/names-page?${qs}`);
-  const body = (await res.json().catch(() => null)) as
-    | (NamesPage & { message?: string | string[] })
-    | null;
-  if (!res.ok) {
-    const msg = Array.isArray(body?.message) ? body.message.join(', ') : body?.message;
-    throw new NamesApiError(msg || 'Failed to load the names', res.status);
-  }
-  return body;
+  return request<NamesPage | null>(
+    { url: `${base(companyId)}/names-page?${qs}`, token },
+    'Failed to load the names',
+  );
 }
 
 /** step8 (2026-12-03): a QuickBooks payee type. */
@@ -248,15 +249,10 @@ export async function fetchPayeesPage(
   const qs = new URLSearchParams({ offset: String(offset), limit: '40' });
   if (q) qs.set('q', q);
   if (type !== 'ALL') qs.set('type', type);
-  const res = await fetchWithAuth(token, `${base(companyId)}/payees-page?${qs}`);
-  const body = (await res.json().catch(() => null)) as
-    | (PayeesPage & { message?: string | string[] })
-    | null;
-  if (!res.ok) {
-    const msg = Array.isArray(body?.message) ? body.message.join(', ') : body?.message;
-    throw new NamesApiError(msg || 'Failed to load the names', res.status);
-  }
-  return body;
+  return request<PayeesPage | null>(
+    { url: `${base(companyId)}/payees-page?${qs}`, token },
+    'Failed to load the names',
+  );
 }
 
 /**
@@ -287,12 +283,7 @@ export function editNames(
 ) {
   return call(
     token,
-    `${base(companyId)}${path}`,
-    {
-      method,
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    },
+    { method, url: `${base(companyId)}${path}`, data: body },
     'Could not save the change',
   );
 }
@@ -308,19 +299,10 @@ async function staffCall<T>(
   body: object,
   fallback: string,
 ): Promise<T> {
-  const res = await fetchWithAuth(token, `${base(companyId)}${path}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  const json = (await res.json().catch(() => null)) as
-    | (T & { message?: string | string[] })
-    | null;
-  if (!res.ok) {
-    const msg = Array.isArray(json?.message) ? json.message.join(', ') : json?.message;
-    throw new NamesApiError(msg || fallback, res.status);
-  }
-  return json as T;
+  return request<T>(
+    { method: 'POST', url: `${base(companyId)}${path}`, data: body, token },
+    fallback,
+  );
 }
 
 /** step8: a new category of the book — made in QuickBooks too while sending is on. */

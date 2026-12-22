@@ -1,4 +1,4 @@
-import { fetchWithAuth } from './client';
+import { http } from './client';
 
 /**
  * step11.md (2026-11-25): the QuickBooks import popup. Mirrors the internal server's
@@ -87,28 +87,18 @@ export type ImportAction =
   | { action: 'snapshot' };
 
 /** The same command over HTTP, for a tab with no WebSocket. Answers the snapshot. */
-export async function sendImportCommandHttp(
+export function sendImportCommandHttp(
   token: string,
   companyId: number,
   cmd: ImportAction,
 ): Promise<ImportSnapshot> {
-  const res = await fetchWithAuth(
+  return http<ImportSnapshot>({
+    method: 'POST',
+    url: `/api/quickbooks-import/companies/${companyId}/command`,
+    data: cmd,
     token,
-    `/api/quickbooks-import/companies/${companyId}/command`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(cmd),
-    },
-  );
-  const body = (await res.json().catch(() => ({}))) as ImportSnapshot & {
-    message?: string | string[];
-  };
-  if (!res.ok) {
-    const msg = Array.isArray(body.message) ? body.message.join(', ') : body.message;
-    throw new Error(msg || 'The QuickBooks import failed');
-  }
-  return body;
+    errorMessage: 'The QuickBooks import failed',
+  });
 }
 
 /** step11 part 2 (2026-11-26): the import's Company-settings switch. */
@@ -116,23 +106,27 @@ export interface QboImportSettings {
   aiReview: boolean;
 }
 
-export async function fetchQboImportSettings(token: string): Promise<QboImportSettings> {
-  const res = await fetchWithAuth(token, '/api/quickbooks-import/settings');
-  if (!res.ok) throw new Error('Could not load the QuickBooks import setting');
-  return res.json() as Promise<QboImportSettings>;
+export function fetchQboImportSettings(token: string): Promise<QboImportSettings> {
+  return http<QboImportSettings>({
+    url: '/api/quickbooks-import/settings',
+    token,
+    errorMessage: 'Could not load the QuickBooks import setting',
+    serverMessage: false,
+  });
 }
 
-export async function updateQboImportSettings(
+export function updateQboImportSettings(
   token: string,
   data: QboImportSettings,
 ): Promise<QboImportSettings> {
-  const res = await fetchWithAuth(token, '/api/quickbooks-import/settings', {
+  return http<QboImportSettings>({
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
+    url: '/api/quickbooks-import/settings',
+    data,
+    token,
+    errorMessage: 'Could not save the QuickBooks import setting',
+    serverMessage: false,
   });
-  if (!res.ok) throw new Error('Could not save the QuickBooks import setting');
-  return res.json() as Promise<QboImportSettings>;
 }
 
 /** step11 part 8 (2026-11-30): "Sync from QuickBooks" — the server's `PullStatus`. */
@@ -156,18 +150,13 @@ export interface QboPullStatus {
   error?: string | null;
 }
 
-async function pullCall(token: string, companyId: number, method: 'GET' | 'POST') {
-  const res = await fetchWithAuth(token, `/api/quickbooks-import/companies/${companyId}/pull`, {
+function pullCall(token: string, companyId: number, method: 'GET' | 'POST'): Promise<QboPullStatus> {
+  return http<QboPullStatus>({
     method,
+    url: `/api/quickbooks-import/companies/${companyId}/pull`,
+    token,
+    errorMessage: 'The QuickBooks sync failed',
   });
-  const body = (await res.json().catch(() => ({}))) as QboPullStatus & {
-    message?: string | string[];
-  };
-  if (!res.ok) {
-    const msg = Array.isArray(body.message) ? body.message.join(', ') : body.message;
-    throw new Error(msg || 'The QuickBooks sync failed');
-  }
-  return body;
 }
 
 export const fetchQboPull = (token: string, companyId: number) =>

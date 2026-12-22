@@ -1,11 +1,9 @@
-import { useGmailEmail } from '@/hooks/useGmailEmail';
+import { useGmailEmail } from '@/hooks/gmail/useGmailEmail';
 import { stableEmailAttachmentUrl } from '@/lib/attachment-url';
 import { AttachmentPreview } from '../AttachmentPreview';
-import {
-  ForwardPreviewCard,
-  ForwardPreviewLoading,
-  ForwardPreviewMissing,
-} from '../ForwardPreviewCard';
+import { ForwardPreviewCard } from '../ForwardPreviewCard';
+import { ForwardPreviewLoading } from '../ForwardPreviewLoading';
+import { ForwardPreviewMissing } from '../ForwardPreviewMissing';
 import { injectBaseTarget, rewriteInlineImages } from './email-html';
 
 /**

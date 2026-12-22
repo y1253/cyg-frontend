@@ -1,4 +1,4 @@
-import { fetchWithAuth } from './client';
+import { axiosInstance } from './client';
 
 /**
  * step12: a company's AI agents. Each one lives on the agents server
@@ -229,12 +229,6 @@ export interface AgentRunDetail {
 
 const base = (companyId: number) => `/api/companies/${companyId}/agents`;
 
-async function failed(res: Response, fallback: string): Promise<never> {
-  const body = (await res.json().catch(() => ({}))) as { message?: string | string[] };
-  const msg = Array.isArray(body.message) ? body.message.join(', ') : body.message;
-  throw new Error(msg || fallback);
-}
-
 /**
  * A 200 whose body is not JSON (an nginx page during a restart, a service-worker reply)
  * must never surface the parser's "Unexpected token '<' … is not valid JSON" — staff saw
@@ -257,19 +251,21 @@ async function send<T>(
   body: unknown,
   fallback: string,
 ): Promise<T> {
-  const res = await fetchWithAuth(token, url, {
+  // The body is read as TEXT so `parseBody` (not axios) decides what a non-JSON 200 means.
+  // A failure answer throws `ApiError(<server message, array joined by ", "> ?? fallback)`.
+  const res = await axiosInstance.request<string>({
     method,
-    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    url,
+    data: body,
+    token,
+    responseType: 'text',
+    errorMessage: fallback,
   });
-  if (!res.ok) return failed(res, fallback);
-  return parseBody<T>(await res.text(), res.status, fallback);
+  return parseBody<T>(res.data ?? '', res.status, fallback);
 }
 
-async function get<T>(token: string, url: string, fallback: string): Promise<T> {
-  const res = await fetchWithAuth(token, url);
-  if (!res.ok) return failed(res, fallback);
-  return parseBody<T>(await res.text(), res.status, fallback);
+function get<T>(token: string, url: string, fallback: string): Promise<T> {
+  return send<T>(token, url, 'GET', undefined, fallback);
 }
 
 // ── Agents ──────────────────────────────────────────────────────────────────

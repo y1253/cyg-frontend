@@ -1,19 +1,6 @@
-import {
-  useMemo,
-  useState,
-  type PointerEvent as ReactPointerEvent,
-  type ReactNode,
-} from "react";
+import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import {
-  ArrowRight,
-  ChevronDown,
-  ChevronRight,
-  GripVertical,
-  Loader2,
-  Pencil,
-  X,
-} from "lucide-react";
+import { Loader2, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -23,10 +10,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { useMergeCustomerNames } from "@/hooks/useCustomerNames";
-import { namesFullKey, useEditNames } from "@/hooks/useCustomerNamesFull";
-import type { useNamesPages } from "@/hooks/useCustomerRulesPages";
-import { useInfiniteSentinel } from "@/hooks/useInfiniteSentinel";
+import { useMergeCustomerNames } from '@/hooks/customer-rules/useMergeCustomerNames';
+import { namesFullKey } from '@/hooks/customer-rules/customerNamesFull';
+import { useEditNames } from '@/hooks/customer-rules/useEditNames';
+import type { useNamesPages } from '@/hooks/customer-rules/useNamesPages';
+import { useInfiniteSentinel } from '@/hooks/common/useInfiniteSentinel';
 import { mergeNamesPages } from "@/lib/names-pages";
 import type { CustomerNameRule } from "@/api/customerRules";
 import {
@@ -36,16 +24,11 @@ import {
   type NameDescription,
 } from "@/api/customerNames";
 import { usePointerDrag } from "@/lib/pointer-drag";
-import { cn } from "@/lib/utils";
 import { pickLabel, pickValue } from "@/lib/name-picks";
 import { NameEditor } from "./NameEditor";
 import { bodyOf, label, mergeText, refusal, type End } from "./name-merge";
-
-const money = (n: number) =>
-  n.toLocaleString(undefined, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
+import { RuleChips } from "./customer-rules/RuleChips";
+import { NameLine } from "./customer-rules/NameLine";
 
 /** What the edit dialog opens on: a NAME rule keyed by the name. */
 export interface NameEdit {
@@ -296,7 +279,7 @@ export function CustomerNamesPanel({
           );
           return (
             <li key={key}>
-              <Line
+              <NameLine
                 dropKey={key}
                 title={n.name}
                 rows={n.rows}
@@ -382,7 +365,7 @@ export function CustomerNamesPanel({
                     const sDescs = data.names.subDescriptions[s.id] ?? [];
                     return (
                       <li key={sKey} className="pl-6">
-                        <Line
+                        <NameLine
                           dropKey={sKey}
                           title={s.name}
                           rows={s.rows}
@@ -536,148 +519,3 @@ function refusalAsSource(e: End): boolean {
   return e.kind === "name" && e.unclarified;
 }
 
-/** The NAME rules of a name: its own one, and payees renamed to it. */
-function RuleChips({
-  own,
-  from,
-  canEdit,
-  onRemove,
-}: {
-  own: CustomerNameRule | null;
-  from: CustomerNameRule[];
-  canEdit: boolean;
-  onRemove: (r: CustomerNameRule) => void;
-}) {
-  const chip = (r: CustomerNameRule, text: ReactNode, title: string) => (
-    <span
-      key={r.id}
-      title={title}
-      className="inline-flex max-w-full items-center gap-1 rounded-full border bg-background px-2 py-0.5 text-[11px] text-muted-foreground"
-    >
-      <span className="truncate">{text}</span>
-      {canEdit && (
-        <button
-          type="button"
-          title="Remove this rule"
-          className="shrink-0 hover:text-destructive"
-          onClick={() => onRemove(r)}
-        >
-          <X className="size-3" />
-        </button>
-      )}
-    </span>
-  );
-  return (
-    <>
-      {own?.category &&
-        chip(
-          own,
-          `rule: ${own.category}`,
-          "The customer’s rule puts this name in this category",
-        )}
-      {from.map((r) =>
-        chip(
-          r,
-          <>
-            {r.matchKey} <ArrowRight className="inline size-3" />
-          </>,
-          `“${r.matchKey}” is renamed to this name${r.category ? ` (${r.category})` : ""}`,
-        ),
-      )}
-    </>
-  );
-}
-
-/** One row: handle, name (+ chevron), chips wrapping under it, amount and rows, actions. */
-function Line({
-  dropKey,
-  title,
-  rows,
-  total,
-  over,
-  hint,
-  handle,
-  open,
-  onToggle,
-  chips,
-  extra,
-  actions,
-}: {
-  dropKey: string;
-  title: string;
-  rows: number;
-  total: number;
-  over: boolean;
-  hint: string | null;
-  handle: ((e: ReactPointerEvent) => void) | null;
-  open?: boolean;
-  onToggle: () => void;
-  chips: Array<string | null | false>;
-  extra?: ReactNode;
-  actions?: ReactNode;
-}) {
-  return (
-    <div
-      data-drop-key={dropKey}
-      className={cn(
-        "flex min-w-0 items-start gap-2 px-4 py-2 text-sm transition-colors",
-        over && !hint && "bg-teal-50 ring-1 ring-inset ring-teal-400",
-        over && hint && "bg-muted",
-      )}
-    >
-      {handle ? (
-        <span
-          onPointerDown={handle}
-          title="Drag onto another name to merge"
-          className="mt-0.5 shrink-0 cursor-grab touch-none select-none text-muted-foreground hover:text-foreground"
-        >
-          <GripVertical className="size-4" />
-        </span>
-      ) : (
-        <span className="size-4 shrink-0" />
-      )}
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        {open === undefined ? (
-          <span className="min-w-0 truncate font-medium">{title}</span>
-        ) : (
-          <button
-            type="button"
-            onClick={onToggle}
-            className="flex min-w-0 items-center gap-1 text-left font-medium"
-            title={open ? "Close its settings" : "Open its settings"}
-          >
-            {open ? (
-              <ChevronDown className="size-3.5 shrink-0" />
-            ) : (
-              <ChevronRight className="size-3.5 shrink-0" />
-            )}
-            <span className="truncate">{title}</span>
-          </button>
-        )}
-        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-          {hint ? (
-            <span className="text-foreground">{hint}</span>
-          ) : (
-            <>
-              {chips
-                .filter((c): c is string => !!c)
-                .map((c, i) => (
-                  <span key={i} className="min-w-0 break-words">
-                    {c}
-                  </span>
-                ))}
-              {extra}
-            </>
-          )}
-        </span>
-      </div>
-      <div className="flex shrink-0 flex-col items-end gap-0.5">
-        <span className="tabular-nums">{money(total)}</span>
-        <span className="text-xs tabular-nums text-muted-foreground">
-          {rows} row{rows === 1 ? "" : "s"}
-        </span>
-      </div>
-      {actions !== undefined && <span className="w-8 shrink-0">{actions}</span>}
-    </div>
-  );
-}

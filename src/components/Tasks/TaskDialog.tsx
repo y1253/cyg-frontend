@@ -16,7 +16,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { useCreateTask, useUpdateTask } from '@/hooks/useTasks';
+import { useCreateTask } from '@/hooks/tasks/useCreateTask';
+import { useUpdateTask } from '@/hooks/tasks/useUpdateTask';
 import type { AppTask, TaskCycleType } from '@/api/tasks';
 import { MonthDaySelect } from '@/components/ui/MonthDaySelect';
 import { CYCLE_TYPE_LABELS } from '@/lib/cycle';

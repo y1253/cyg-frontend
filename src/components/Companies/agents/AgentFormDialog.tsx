@@ -13,76 +13,16 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import {
   AI_PROVIDERS,
-  APPROVAL_MODES,
   COMMUNICATION_MODES,
   type Agent,
   type AiProvider,
   type ApprovalMode,
   type CommunicationMode,
 } from '@/api/agents';
-import { useCreateAgent } from '@/hooks/useCreateAgent';
-import { useUpdateAgent } from '@/hooks/useUpdateAgent';
-import { cn } from '@/lib/utils';
-
-/** A choice as cards with a sentence each — staff pick one at a glance. */
-function OptionCards<T extends string>({
-  options,
-  value,
-  onChange,
-  label,
-  columns = 1,
-}: {
-  options: { value: T; label: string; hint: string }[];
-  value: T;
-  onChange: (value: T) => void;
-  label: string;
-  columns?: 1 | 2;
-}) {
-  return (
-    <div
-      className={cn('grid gap-2', columns === 2 && 'sm:grid-cols-2')}
-      role="radiogroup"
-      aria-label={label}
-    >
-      {options.map((m) => (
-        <button
-          key={m.value}
-          type="button"
-          role="radio"
-          aria-checked={value === m.value}
-          onClick={() => onChange(m.value)}
-          className={cn(
-            'rounded-lg border px-3 py-2 text-left transition-colors',
-            value === m.value
-              ? 'border-[#3BBFB4] bg-[#3BBFB4]/10'
-              : 'border-input hover:bg-muted/50',
-          )}
-        >
-          <span className="block text-sm font-medium">{m.label}</span>
-          <span className="block text-xs text-muted-foreground">{m.hint}</span>
-        </button>
-      ))}
-    </div>
-  );
-}
-
-/** The approval mode, as cards with a sentence each — staff pick one at a glance. */
-export function ApprovalModePicker({
-  value,
-  onChange,
-}: {
-  value: ApprovalMode;
-  onChange: (mode: ApprovalMode) => void;
-}) {
-  return (
-    <OptionCards
-      options={APPROVAL_MODES}
-      value={value}
-      onChange={onChange}
-      label="Approval mode"
-    />
-  );
-}
+import { useCreateAgent } from '@/hooks/agents/useCreateAgent';
+import { useUpdateAgent } from '@/hooks/agents/useUpdateAgent';
+import { ApprovalModePicker } from './ApprovalModePicker';
+import { OptionCards } from './OptionCards';
 
 /**
  * Create an agent (`agent` null) or edit one. The company's first agent also brings its

@@ -8,8 +8,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { SearchInput } from '@/components/ui/SearchInput';
 import { useAuth } from '@/context/AuthContext';
-import { useCompanyFiles } from '@/hooks/useCompanyFiles';
-import { useCompanyChannelFiles } from '@/hooks/useCompanyChannelFiles';
+import { useCompanyFiles } from '@/hooks/company-files/useCompanyFiles';
+import { useCompanyChannelFiles } from '@/hooks/company-files/useCompanyChannelFiles';
 import {
   downloadChannelFile, downloadCompanyFile, openChannelFile, openCompanyFile,
   type ChannelFile, type ChannelFileSource, type CompanyAttachmentFile,

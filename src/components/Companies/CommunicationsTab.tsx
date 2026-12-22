@@ -5,34 +5,34 @@ import { useRealtimeDownFor } from '@/lib/realtime-status';
 import { useNotifications } from '@/context/NotificationContext';
 import { useComposer } from '@/context/ComposerContext';
 import { fetchDraft } from '@/api/drafts';
-import { useGmailAccount } from '@/hooks/useGmailAccount';
-import { useGmailEmails } from '@/hooks/useGmailEmails';
-import { useGmailChats } from '@/hooks/useGmailChats';
-import { useMarkEmailRead } from '@/hooks/useMarkEmailRead';
-import { useMarkEmailUnread } from '@/hooks/useMarkEmailUnread';
-import { useMarkChatRead } from '@/hooks/useMarkChatRead';
-import { useMarkChatUnread } from '@/hooks/useMarkChatUnread';
-import { useMarkEmailComplete } from '@/hooks/useMarkEmailComplete';
-import { useMarkEmailUncomplete } from '@/hooks/useMarkEmailUncomplete';
-import { useMarkChatComplete } from '@/hooks/useMarkChatComplete';
-import { useMarkChatUncomplete } from '@/hooks/useMarkChatUncomplete';
-import { useGmailUnreadCount } from '@/hooks/useGmailUnreadCount';
-import { useGmailUncompletedCount } from '@/hooks/useGmailUncompletedCount';
-import { useCompany } from '@/hooks/useCompany';
-import { usePhoneNumber } from '@/hooks/usePhoneNumber';
-import { usePhoneTimeline } from '@/hooks/usePhoneTimeline';
-import { usePhoneCounts } from '@/hooks/usePhoneCounts';
-import { useMarkPhoneItem } from '@/hooks/useMarkPhoneItem';
-import { useWhatsAppAccount } from '@/hooks/useWhatsAppAccount';
-import { useWhatsAppTimeline } from '@/hooks/useWhatsAppTimeline';
-import { useWhatsAppCounts } from '@/hooks/useWhatsAppCounts';
-import { useMarkWhatsAppItem } from '@/hooks/useMarkWhatsAppItem';
-import { useStartCall } from '@/hooks/useStartCall';
-import { useRingingCall } from '@/hooks/useRingingCall';
-import { useActiveCall } from '@/hooks/useActiveCall';
+import { useGmailAccount } from '@/hooks/gmail/useGmailAccount';
+import { useGmailEmails } from '@/hooks/gmail/useGmailEmails';
+import { useGmailChats } from '@/hooks/gmail/useGmailChats';
+import { useMarkEmailRead } from '@/hooks/gmail/useMarkEmailRead';
+import { useMarkEmailUnread } from '@/hooks/gmail/useMarkEmailUnread';
+import { useMarkChatRead } from '@/hooks/gmail/useMarkChatRead';
+import { useMarkChatUnread } from '@/hooks/gmail/useMarkChatUnread';
+import { useMarkEmailComplete } from '@/hooks/gmail/useMarkEmailComplete';
+import { useMarkEmailUncomplete } from '@/hooks/gmail/useMarkEmailUncomplete';
+import { useMarkChatComplete } from '@/hooks/gmail/useMarkChatComplete';
+import { useMarkChatUncomplete } from '@/hooks/gmail/useMarkChatUncomplete';
+import { useGmailUnreadCount } from '@/hooks/gmail/useGmailUnreadCount';
+import { useGmailUncompletedCount } from '@/hooks/gmail/useGmailUncompletedCount';
+import { useCompany } from '@/hooks/companies/useCompany';
+import { usePhoneNumber } from '@/hooks/phone/usePhoneNumber';
+import { usePhoneTimeline } from '@/hooks/phone/usePhoneTimeline';
+import { usePhoneCounts } from '@/hooks/phone/usePhoneCounts';
+import { useMarkPhoneItem } from '@/hooks/phone/useMarkPhoneItem';
+import { useWhatsAppAccount } from '@/hooks/whatsapp/useWhatsAppAccount';
+import { useWhatsAppTimeline } from '@/hooks/whatsapp/useWhatsAppTimeline';
+import { useWhatsAppCounts } from '@/hooks/whatsapp/useWhatsAppCounts';
+import { useMarkWhatsAppItem } from '@/hooks/whatsapp/useMarkWhatsAppItem';
+import { useStartCall } from '@/hooks/phone/useStartCall';
+import { useRingingCall } from '@/hooks/phone/useRingingCall';
+import { useActiveCall } from '@/hooks/phone/useActiveCall';
 import { useSoftphone, useSoftphoneActions } from '@/context/SoftphoneContext';
-import { useTemplateSubmissions } from '@/hooks/useTemplateSubmissions';
-import { useDismissTemplateSubmission } from '@/hooks/useDismissTemplateSubmission';
+import { useTemplateSubmissions } from '@/hooks/whatsapp/useTemplateSubmissions';
+import { useDismissTemplateSubmission } from '@/hooks/whatsapp/useDismissTemplateSubmission';
 import { unlockAudio } from '@/lib/notificationSound';
 import { fetchAuthUrl } from '@/api/gmail';
 import { fetchLatestPreview } from '@/api/communications';
@@ -40,6 +40,7 @@ import { messagePreview } from '@/lib/notificationText';
 import type { EmailProvider } from '@/api/gmail';
 import { useAttachmentViewer } from './AttachmentViewerContext';
 import { CompleteConfirmDialog } from './CompleteConfirmDialog';
+import { CompleteUntilConfirmDialog } from './CompleteUntilConfirmDialog';
 import { ChatThreadView } from './communications/ChatThreadView';
 import { ConnectAccountPanel } from './communications/ConnectAccountPanel';
 import { EmailThreadView } from './communications/EmailThreadView';
@@ -59,7 +60,7 @@ import { ContactsPanel } from './communications/ContactsPanel';
 import { CompanyFilesPanel } from './communications/CompanyFilesPanel';
 import { usePersistCommUi, useRestoredCommUi } from './communications/useCommUiState';
 import { readIdForSelection } from '@/components/Layout/unread-feed';
-import { useMarkUntil } from '@/hooks/useMarkUntil';
+import { useMarkUntil } from '@/hooks/communications/useMarkUntil';
 import type {
   CompleteUntilTarget,
   UntilAction,
@@ -1082,27 +1083,12 @@ export function CommunicationsTab({ companyId, isAdmin, assignedToMe, active }: 
           only notices afterwards — and there is no bulk undo. "Up to" because the server
           decides the real number: it can see further back than this view, and it skips
           what is already complete. */}
-      <CompleteConfirmDialog
-        open={untilTarget !== null}
-        onOpenChange={(open) => { if (!open) setUntilTarget(null); }}
+      <CompleteUntilConfirmDialog
+        target={untilTarget}
+        onClose={() => setUntilTarget(null)}
         onConfirm={confirmUntil}
-        title={
-          untilTarget?.action === 'read'
-            ? untilTarget.count > 1
-              ? `Mark ${untilTarget.count} messages read?`
-              : 'Mark this message read?'
-            : untilTarget && untilTarget.count > 1
-              ? `Mark ${untilTarget.count} messages complete?`
-              : 'Mark this message complete?'
-        }
-        confirmLabel={
-          untilTarget?.action === 'read' ? 'Read till here' : 'Complete till here'
-        }
-        description={
-          untilTarget?.action === 'read'
-            ? 'This message and everything above it in the conversation will be marked read for everyone.'
-            : 'This message and everything above it in the conversation will be marked complete, with a blue check everyone can see.'
-        }
+        readDescription="This message and everything above it in the conversation will be marked read for everyone."
+        completeDescription="This message and everything above it in the conversation will be marked complete, with a blue check everyone can see."
       />
     </>
   );

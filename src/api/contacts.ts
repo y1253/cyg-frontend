@@ -1,7 +1,5 @@
-import { fetchWithAuth } from './client';
-
-const API = '/api';
-const JSON_HEADERS = { 'Content-Type': 'application/json' };
+import type { AxiosRequestConfig } from 'axios';
+import { http, isHttpError } from './client';
 
 export interface Contact {
   id: number;
@@ -34,57 +32,46 @@ export interface ContactInput {
   note?: string | null;
 }
 
-async function failure(res: Response, fallback: string): Promise<never> {
-  const body = (await res.json().catch(() => ({}))) as {
-    message?: string | string[];
-  };
-  const message = Array.isArray(body.message) ? body.message[0] : body.message;
-  throw new Error(message ?? fallback);
+/** The server's message (only the FIRST of an array), else `fallback`. */
+async function call<T>(token: string, config: AxiosRequestConfig, fallback: string): Promise<T> {
+  try {
+    return await http<T>({ ...config, token, errorMessage: fallback });
+  } catch (e) {
+    if (!isHttpError(e)) throw e;
+    const m = (e.body as { message?: unknown } | null)?.message;
+    throw new Error((Array.isArray(m) ? (m[0] as string | undefined) : (m as string | undefined)) ?? fallback);
+  }
 }
 
-export async function fetchContacts(
+const contacts = (id?: number) => (id === undefined ? '/api/contacts' : `/api/contacts/${id}`);
+
+export function fetchContacts(
   token: string,
   companyId: number,
 ): Promise<Contact[]> {
-  const res = await fetchWithAuth(token, `${API}/contacts/company/${companyId}`, {
-    headers: JSON_HEADERS,
-  });
-  if (!res.ok) return failure(res, 'Failed to load contacts');
-  return res.json() as Promise<Contact[]>;
+  return call(token, { url: `/api/contacts/company/${companyId}` }, 'Failed to load contacts');
 }
 
-export async function createContact(
+export function createContact(
   token: string,
   companyId: number,
   data: ContactInput,
 ): Promise<Contact> {
-  const res = await fetchWithAuth(token, `${API}/contacts`, {
-    method: 'POST',
-    headers: JSON_HEADERS,
-    body: JSON.stringify({ companyId, ...data }),
-  });
-  if (!res.ok) return failure(res, 'Failed to save contact');
-  return res.json() as Promise<Contact>;
+  return call(
+    token,
+    { method: 'POST', url: contacts(), data: { companyId, ...data } },
+    'Failed to save contact',
+  );
 }
 
-export async function updateContact(
+export function updateContact(
   token: string,
   id: number,
   data: Partial<ContactInput>,
 ): Promise<Contact> {
-  const res = await fetchWithAuth(token, `${API}/contacts/${id}`, {
-    method: 'PATCH',
-    headers: JSON_HEADERS,
-    body: JSON.stringify(data),
-  });
-  if (!res.ok) return failure(res, 'Failed to save contact');
-  return res.json() as Promise<Contact>;
+  return call(token, { method: 'PATCH', url: contacts(id), data }, 'Failed to save contact');
 }
 
 export async function deleteContact(token: string, id: number): Promise<void> {
-  const res = await fetchWithAuth(token, `${API}/contacts/${id}`, {
-    method: 'DELETE',
-    headers: JSON_HEADERS,
-  });
-  if (!res.ok) return failure(res, 'Failed to delete contact');
+  await call(token, { method: 'DELETE', url: contacts(id) }, 'Failed to delete contact');
 }

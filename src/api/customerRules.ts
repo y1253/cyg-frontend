@@ -1,4 +1,4 @@
-import { fetchWithAuth } from './client';
+import { http } from './client';
 
 const API = '/api';
 
@@ -69,23 +69,11 @@ export interface CustomerRulesView {
 
 const base = (companyId: number) => `${API}/companies/${companyId}/customer-rules`;
 
-async function asView(res: Response, fallback: string): Promise<CustomerRulesView> {
-  if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { message?: string | string[] };
-    const msg = Array.isArray(body.message) ? body.message.join(', ') : body.message;
-    throw new Error(msg || fallback);
-  }
-  return res.json() as Promise<CustomerRulesView>;
-}
-
-export async function fetchCustomerRules(
+export function fetchCustomerRules(
   token: string,
   companyId: number,
 ): Promise<CustomerRulesView> {
-  return asView(
-    await fetchWithAuth(token, base(companyId)),
-    'Failed to load the customer rules',
-  );
+  return http({ url: base(companyId), token, errorMessage: 'Failed to load the customer rules' });
 }
 
 /**
@@ -109,21 +97,22 @@ export async function fetchItemsPage(
 ): Promise<CustomerItemsPage | null> {
   const qs = new URLSearchParams({ offset: String(offset), limit: '100' });
   if (q) qs.set('q', q);
-  const res = await fetchWithAuth(token, `${base(companyId)}/items-page?${qs}`);
-  if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { message?: string | string[] };
-    const msg = Array.isArray(body.message) ? body.message.join(', ') : body.message;
-    throw new Error(msg || 'Failed to load the receipt items');
-  }
-  return (await res.json().catch(() => null)) as CustomerItemsPage | null;
+  return http<CustomerItemsPage | null>({
+    url: `${base(companyId)}/items-page?${qs}`,
+    token,
+    errorMessage: 'Failed to load the receipt items',
+  });
 }
 
-function send(token: string, url: string, method: 'PUT' | 'DELETE', body: object) {
-  return fetchWithAuth(token, url, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
+/** A rules change; the answer is the fresh view. */
+function send(
+  token: string,
+  url: string,
+  method: 'PUT' | 'DELETE' | 'POST',
+  body: object,
+  fallback: string,
+): Promise<CustomerRulesView> {
+  return http({ method, url, data: body, token, errorMessage: fallback });
 }
 
 export async function saveCustomerNameRule(
@@ -136,10 +125,7 @@ export async function saveCustomerNameRule(
     category: string | null;
   },
 ): Promise<CustomerRulesView> {
-  return asView(
-    await send(token, `${base(companyId)}/names`, 'PUT', rule),
-    'Could not save the rule',
-  );
+  return send(token, `${base(companyId)}/names`, 'PUT', rule, 'Could not save the rule');
 }
 
 export async function removeCustomerNameRule(
@@ -147,10 +133,7 @@ export async function removeCustomerNameRule(
   companyId: number,
   rule: { matchType: RuleMatchType; matchKey: string },
 ): Promise<CustomerRulesView> {
-  return asView(
-    await send(token, `${base(companyId)}/names`, 'DELETE', rule),
-    'Could not remove the rule',
-  );
+  return send(token, `${base(companyId)}/names`, 'DELETE', rule, 'Could not remove the rule');
 }
 
 export async function saveCustomerItemRule(
@@ -158,10 +141,7 @@ export async function saveCustomerItemRule(
   companyId: number,
   rule: { itemKey: string; category: string },
 ): Promise<CustomerRulesView> {
-  return asView(
-    await send(token, `${base(companyId)}/items`, 'PUT', rule),
-    'Could not save the rule',
-  );
+  return send(token, `${base(companyId)}/items`, 'PUT', rule, 'Could not save the rule');
 }
 
 export async function mergeCustomerItems(
@@ -169,14 +149,7 @@ export async function mergeCustomerItems(
   companyId: number,
   body: { from: string; into: string },
 ): Promise<CustomerRulesView> {
-  return asView(
-    await fetchWithAuth(token, `${base(companyId)}/items/merge`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    }),
-    'Could not merge the items',
-  );
+  return send(token, `${base(companyId)}/items/merge`, 'POST', body, 'Could not merge the items');
 }
 
 export async function removeCustomerItemRule(
@@ -184,10 +157,7 @@ export async function removeCustomerItemRule(
   companyId: number,
   rule: { itemKey: string },
 ): Promise<CustomerRulesView> {
-  return asView(
-    await send(token, `${base(companyId)}/items`, 'DELETE', rule),
-    'Could not remove the rule',
-  );
+  return send(token, `${base(companyId)}/items`, 'DELETE', rule, 'Could not remove the rule');
 }
 
 /**
@@ -220,23 +190,11 @@ export type MergeNamesBody =
   | { fromSubNameId: number; into: string }
   | { fromSubNameId: number; intoSubNameId: number };
 
-async function asNames(res: Response, fallback: string): Promise<CustomerName[]> {
-  if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { message?: string | string[] };
-    const msg = Array.isArray(body.message) ? body.message.join(', ') : body.message;
-    throw new Error(msg || fallback);
-  }
-  return res.json() as Promise<CustomerName[]>;
-}
-
 export async function fetchCustomerNames(
   token: string,
   companyId: number,
 ): Promise<CustomerName[]> {
-  return asNames(
-    await fetchWithAuth(token, `${base(companyId)}/names-list`),
-    'Failed to load the names',
-  );
+  return http({ url: `${base(companyId)}/names-list`, token, errorMessage: 'Failed to load the names' });
 }
 
 export async function mergeCustomerNames(
@@ -244,12 +202,11 @@ export async function mergeCustomerNames(
   companyId: number,
   body: MergeNamesBody,
 ): Promise<CustomerName[]> {
-  return asNames(
-    await fetchWithAuth(token, `${base(companyId)}/names/merge`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    }),
-    'Could not merge the names',
-  );
+  return http({
+    method: 'POST',
+    url: `${base(companyId)}/names/merge`,
+    data: body,
+    token,
+    errorMessage: 'Could not merge the names',
+  });
 }

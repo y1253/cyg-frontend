@@ -1,4 +1,4 @@
-import { fetchWithAuth } from './client';
+import { http } from './client';
 
 /** `GET /customer-inbox` — the firm mailbox customers email (step12). ADMIN only. */
 export interface CustomerInbox {
@@ -23,16 +23,8 @@ export interface CustomerInbox {
   }>;
 }
 
-async function failure(res: Response, fallback: string): Promise<Error> {
-  const body = (await res.json().catch(() => ({}))) as { message?: string | string[] };
-  const message = Array.isArray(body.message) ? body.message.join(', ') : body.message;
-  return new Error(message ?? fallback);
-}
-
-export async function fetchCustomerInbox(token: string): Promise<CustomerInbox> {
-  const res = await fetchWithAuth(token, '/api/customer-inbox');
-  if (!res.ok) throw await failure(res, 'Failed to load the customer inbox');
-  return res.json() as Promise<CustomerInbox>;
+export function fetchCustomerInbox(token: string): Promise<CustomerInbox> {
+  return http({ url: '/api/customer-inbox', token, errorMessage: 'Failed to load the customer inbox' });
 }
 
 export async function customerInboxAuthUrl(
@@ -40,17 +32,23 @@ export async function customerInboxAuthUrl(
   provider: 'google' | 'microsoft',
   kind: 'work' | 'personal' = 'personal',
 ): Promise<string> {
-  const res = await fetchWithAuth(token, `/api/customer-inbox/auth-url?provider=${provider}&kind=${kind}`);
-  if (!res.ok) throw await failure(res, 'Could not start the connection');
-  return ((await res.json()) as { authUrl: string }).authUrl;
+  const body = await http<{ authUrl: string }>({
+    url: `/api/customer-inbox/auth-url?provider=${provider}&kind=${kind}`,
+    token,
+    errorMessage: 'Could not start the connection',
+  });
+  return body.authUrl;
 }
 
 export async function syncCustomerInbox(token: string): Promise<void> {
-  const res = await fetchWithAuth(token, '/api/customer-inbox/sync', { method: 'POST' });
-  if (!res.ok) throw await failure(res, 'Could not check the inbox');
+  await http({ method: 'POST', url: '/api/customer-inbox/sync', token, errorMessage: 'Could not check the inbox' });
 }
 
 export async function disconnectCustomerInbox(token: string): Promise<void> {
-  const res = await fetchWithAuth(token, '/api/customer-inbox', { method: 'DELETE' });
-  if (!res.ok) throw await failure(res, 'Could not disconnect the inbox');
+  await http({
+    method: 'DELETE',
+    url: '/api/customer-inbox',
+    token,
+    errorMessage: 'Could not disconnect the inbox',
+  });
 }

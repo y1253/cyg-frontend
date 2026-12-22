@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import { Archive, ChevronRight } from 'lucide-react';
-import { useDeletedCompanies } from '@/hooks/useDeletedCompanies';
+import { useDeletedCompanies } from '@/hooks/companies/useDeletedCompanies';
 import type { DeletedCompanySummary } from '@/api/companies';
 
 function ArchivedRow({ company, onClick }: { company: DeletedCompanySummary; onClick: () => void }) {

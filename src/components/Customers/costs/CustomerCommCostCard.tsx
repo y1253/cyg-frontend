@@ -3,10 +3,11 @@ import { ArrowDownLeft, ArrowUpRight, MessageCircle, MessageSquareText, Phone, P
 import { usd } from '@/api/aiCosts';
 import { PURPOSE_LABEL, type CommKind } from '@/api/commCosts';
 import { Card, CardHeader, CardTitle } from '@/components/ui/card';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { useCustomerCommCost } from '@/hooks/useCustomerCommCost';
+import { useCustomerCommCost } from '@/hooks/costs/useCustomerCommCost';
 import { fmtDateTime } from '../customer-format';
-import { PERIOD_LABEL, rangeOf, type CostPeriod } from './cost-period';
+import { CostBarRow } from './CostBarRow';
+import { CostPeriodSelect } from './CostPeriodSelect';
+import { rangeOf, type CostPeriod } from './cost-period';
 
 const KIND_ICON: Record<CommKind, React.ReactNode> = {
   SMS: <MessageSquareText size={13} />,
@@ -35,18 +36,7 @@ export function CustomerCommCostCard({ customerId }: { customerId: number }) {
           <p className="text-muted-foreground text-xs">What this customer's texts, WhatsApps and calls cost us.</p>
         </div>
         <div className="flex items-center gap-3">
-          <Select value={period} onValueChange={v => v && setPeriod(v as CostPeriod)}>
-            <SelectTrigger className="h-8 w-36 text-xs">
-              <SelectValue>{(v: CostPeriod) => PERIOD_LABEL[v]}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              {(Object.keys(PERIOD_LABEL) as CostPeriod[]).map(p => (
-                <SelectItem key={p} value={p}>
-                  {PERIOD_LABEL[p]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <CostPeriodSelect value={period} onChange={setPeriod} triggerClassName="h-8 w-36 text-xs" />
           {t && (
             <div className="text-right">
               <p className="text-lg leading-tight font-semibold tabular-nums">{usd(t.costUsd)}</p>
@@ -71,26 +61,22 @@ export function CustomerCommCostCard({ customerId }: { customerId: number }) {
             <p className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">By purpose</p>
             <ul className="grid gap-2.5">
               {data.byPurpose.map(r => (
-                <li key={`${r.kind}-${r.purpose}`} className="grid gap-1">
-                  <div className="flex items-baseline justify-between gap-3 text-sm">
+                <CostBarRow
+                  key={`${r.kind}-${r.purpose}`}
+                  label={
                     <span className="flex min-w-0 items-center gap-1.5">
                       <span className="text-muted-foreground shrink-0">{KIND_ICON[r.kind]}</span>
                       <span className="truncate">{PURPOSE_LABEL[r.purpose] ?? r.purpose}</span>
                     </span>
-                    <span className="shrink-0 font-medium tabular-nums">{usd(r.costUsd)}</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <div className="bg-muted h-1.5 flex-1 overflow-hidden rounded-full">
-                      <div
-                        className="h-full rounded-full bg-emerald-500"
-                        style={{ width: `${t!.costUsd > 0 ? Math.max(1, (r.costUsd / t!.costUsd) * 100) : 0}%` }}
-                      />
-                    </div>
-                    <span className="text-muted-foreground w-28 shrink-0 text-right text-[11px] tabular-nums">
+                  }
+                  costUsd={r.costUsd}
+                  total={t!.costUsd}
+                  detail={
+                    <>
                       {r.count.toLocaleString()} {r.kind === 'CALL' ? `calls · ${r.minutes} min` : 'messages'}
-                    </span>
-                  </div>
-                </li>
+                    </>
+                  }
+                />
               ))}
             </ul>
           </div>

@@ -1,4 +1,4 @@
-import { fetchWithAuth } from './client';
+import { http } from './client';
 
 /**
  * step11 (2026-11-23): a company's bank connections, kept by the CUSTOMER app in the
@@ -39,39 +39,16 @@ export interface BankItem {
 
 const base = (companyId: number) => `/api/companies/${companyId}/customer-bank-feeds`;
 
-async function call<T>(
-  token: string,
-  url: string,
-  init: RequestInit,
-  fallback: string,
-): Promise<T> {
-  const res = await fetchWithAuth(token, url, init);
-  if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { message?: string | string[] };
-    const msg = Array.isArray(body.message) ? body.message.join(', ') : body.message;
-    throw new Error(msg || fallback);
-  }
-  if (res.status === 204) return undefined as T;
-  return (await res.json()) as T;
-}
-
-const json = (method: string, body?: unknown): RequestInit => ({
-  method,
-  headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
-  body: body === undefined ? undefined : JSON.stringify(body),
-});
-
 export function fetchBankConfig(token: string, companyId: number) {
-  return call<{ enabled: boolean }>(
+  return http<{ enabled: boolean }>({
+    url: `${base(companyId)}/config`,
     token,
-    `${base(companyId)}/config`,
-    {},
-    'Failed to load bank feeds',
-  );
+    errorMessage: 'Failed to load bank feeds',
+  });
 }
 
 export function fetchBankItems(token: string, companyId: number) {
-  return call<BankItem[]>(token, base(companyId), {}, 'Failed to load bank feeds');
+  return http<BankItem[]>({ url: base(companyId), token, errorMessage: 'Failed to load bank feeds' });
 }
 
 /** `itemId` = sign in to that bank again; `chooseAccounts` = pick its shared accounts again. */
@@ -84,30 +61,31 @@ export function createBankLinkToken(
   const q = new URLSearchParams();
   if (itemId) q.set('itemId', String(itemId));
   if (chooseAccounts) q.set('accounts', '1');
-  return call<{ linkToken: string }>(
+  return http<{ linkToken: string }>({
+    method: 'POST',
+    url: `${base(companyId)}/link-token${q.size ? `?${q}` : ''}`,
     token,
-    `${base(companyId)}/link-token${q.size ? `?${q}` : ''}`,
-    json('POST'),
-    'Could not start the bank connection',
-  );
+    errorMessage: 'Could not start the bank connection',
+  });
 }
 
 export function exchangeBankToken(token: string, companyId: number, publicToken: string) {
-  return call<BankItem>(
+  return http<BankItem>({
+    method: 'POST',
+    url: `${base(companyId)}/exchange`,
+    data: { publicToken },
     token,
-    `${base(companyId)}/exchange`,
-    json('POST', { publicToken }),
-    'Could not connect the bank',
-  );
+    errorMessage: 'Could not connect the bank',
+  });
 }
 
 export function bankReconnected(token: string, companyId: number, itemId: number) {
-  return call<BankItem>(
+  return http<BankItem>({
+    method: 'POST',
+    url: `${base(companyId)}/${itemId}/reconnected`,
     token,
-    `${base(companyId)}/${itemId}/reconnected`,
-    json('POST'),
-    'Could not update the connection',
-  );
+    errorMessage: 'Could not update the connection',
+  });
 }
 
 export function setBankStartDates(
@@ -116,28 +94,29 @@ export function setBankStartDates(
   itemId: number,
   accounts: Array<{ id: number; startDate: string | null }>,
 ) {
-  return call<BankItem>(
+  return http<BankItem>({
+    method: 'PUT',
+    url: `${base(companyId)}/${itemId}/accounts`,
+    data: { accounts },
     token,
-    `${base(companyId)}/${itemId}/accounts`,
-    json('PUT', { accounts }),
-    'Could not save the start dates',
-  );
+    errorMessage: 'Could not save the start dates',
+  });
 }
 
 export function syncBankItem(token: string, companyId: number, itemId: number) {
-  return call<BankItem>(
+  return http<BankItem>({
+    method: 'POST',
+    url: `${base(companyId)}/${itemId}/sync`,
     token,
-    `${base(companyId)}/${itemId}/sync`,
-    json('POST'),
-    'Could not refresh the bank',
-  );
+    errorMessage: 'Could not refresh the bank',
+  });
 }
 
 export function disconnectBankItem(token: string, companyId: number, itemId: number) {
-  return call<void>(
+  return http<void>({
+    method: 'DELETE',
+    url: `${base(companyId)}/${itemId}`,
     token,
-    `${base(companyId)}/${itemId}`,
-    json('DELETE'),
-    'Failed to disconnect the bank',
-  );
+    errorMessage: 'Failed to disconnect the bank',
+  });
 }

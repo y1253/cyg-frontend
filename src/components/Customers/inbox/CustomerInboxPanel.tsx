@@ -7,7 +7,9 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useAuth } from '@/context/AuthContext';
-import { useCustomerInbox, useDisconnectCustomerInbox, useSyncCustomerInbox } from '@/hooks/useCustomerInbox';
+import { useCustomerInbox } from '@/hooks/intake/useCustomerInbox';
+import { useDisconnectCustomerInbox } from '@/hooks/intake/useDisconnectCustomerInbox';
+import { useSyncCustomerInbox } from '@/hooks/intake/useSyncCustomerInbox';
 import { cn } from '@/lib/utils';
 import { fmtAgo, fmtDateTime } from '../customer-format';
 

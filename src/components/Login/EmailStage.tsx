@@ -1,5 +1,8 @@
 import { ArrowRight } from 'lucide-react';
-import { ErrorBox, Field, StageHeading, SubmitButton } from './LoginUI';
+import { ErrorBox } from './ErrorBox';
+import { Field } from './Field';
+import { StageHeading } from './StageHeading';
+import { SubmitButton } from './SubmitButton';
 
 export function EmailStage({
   email,

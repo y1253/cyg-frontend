@@ -8,7 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { formatBytes } from '@/components/Companies/message-utils';
 import { useAuth } from '@/context/AuthContext';
-import { useCustomer } from '@/hooks/useCustomer';
+import { useCustomer } from '@/hooks/customers/useCustomer';
 import { cn } from '@/lib/utils';
 import { CustomerAvatar } from './CustomerAvatar';
 import { CustomerSiteShell } from './CustomerSiteShell';

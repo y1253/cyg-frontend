@@ -21,8 +21,8 @@ import {
   phoneErrorFor,
   phoneForSubmit,
 } from '@/components/Users/user-phone';
-import { useMyProfile } from '@/hooks/useMyProfile';
-import { useUpdateMyPhone } from '@/hooks/useUpdateMyPhone';
+import { useMyProfile } from '@/hooks/users/useMyProfile';
+import { useUpdateMyPhone } from '@/hooks/users/useUpdateMyPhone';
 
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString(undefined, {

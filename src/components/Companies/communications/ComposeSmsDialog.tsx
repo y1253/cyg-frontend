@@ -1,12 +1,10 @@
 import { useState } from 'react';
 import { Send } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import {
-  PolishBudgetToggle,
-  PolishButton,
-  PolishPanel,
-} from '../PolishPanel';
-import { useDraftPolish } from '@/hooks/useDraftPolish';
+import { PolishBudgetToggle } from '../PolishBudgetToggle';
+import { PolishButton } from '../PolishButton';
+import { PolishPanel } from '../PolishPanel';
+import { useDraftPolish } from '@/hooks/ai/useDraftPolish';
 import { smsBudget } from './polish-budget';
 import { DictateButton } from '../DictateButton';
 import {
@@ -15,16 +13,16 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { useSendSms } from '@/hooks/useSendSms';
+import { useSendSms } from '@/hooks/phone/useSendSms';
 import {
   MAX_MMS_FILES,
   MAX_MMS_UPLOAD_BYTES,
   MMS_ACCEPT,
   isMmsImageFile,
 } from '@/api/phone';
-import { useFileDrop } from '@/hooks/useFileDrop';
+import { useFileDrop } from '@/hooks/common/useFileDrop';
 import { AttachRow } from '../AttachRow';
-import { FileDropOverlay } from '../ComposerBits';
+import { FileDropOverlay } from '../FileDropOverlay';
 import { mergeAttachments } from '../message-utils';
 import { formatE164, toE164 } from '@/lib/phone';
 

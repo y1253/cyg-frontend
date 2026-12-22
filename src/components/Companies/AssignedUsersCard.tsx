@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Loader2, UserPlus, Users, X } from 'lucide-react';
 import type { AssignedUser } from '@/api/companies';
 import { roleBadgeVariant, roleLabel, type AppUser } from '@/api/users';
-import { useAssignCompany } from '@/hooks/useAssignCompany';
+import { useAssignCompany } from '@/hooks/companies/useAssignCompany';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';

@@ -1,7 +1,6 @@
 import {
   ArrowLeft,
   CheckCircle2,
-  Loader2,
   MailOpen,
   Phone,
   PhoneIncoming,
@@ -11,9 +10,11 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { recordingUrl } from '@/api/phone';
-import { useInternalCallRecordings } from '@/hooks/useInternalCallRecordings';
+import { useInternalCallRecordings } from '@/hooks/internal/useInternalCallRecordings';
+import { CallDetailField } from './communications/CallDetailField';
+import { CallRecordingList } from './communications/CallRecordingList';
 import { CallSummaryPanel } from './communications/CallSummaryPanel';
+import { RecordingProcessing } from './communications/RecordingProcessing';
 import { formatEmailDate } from './message-utils';
 import type { InternalCall } from '@/api/internalCalls';
 import { isImplicitlyReadInternalCall } from './communications/internal-inbox';
@@ -184,9 +185,9 @@ export function InternalCallDetail({
         </div>
 
         <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-3">
-          <Detail label="Direction" value={own ? 'Outgoing' : 'Incoming'} />
-          <Detail label="Duration" value={duration(call.durationSec)} />
-          <Detail label="Colleague" value={call.peer.name} />
+          <CallDetailField label="Direction" value={own ? 'Outgoing' : 'Incoming'} />
+          <CallDetailField label="Duration" value={duration(call.durationSec)} />
+          <CallDetailField label="Colleague" value={call.peer.name} />
         </dl>
 
         <div className="flex flex-col gap-2">
@@ -202,55 +203,12 @@ export function InternalCallDetail({
               No recording for this call.
             </p>
           ) : (
-            <>
-            {playable.map((r) => (
-              <div key={r.sid} className="flex flex-col gap-1">
-                {/*
-                  Points at OUR server, not SignalWire, whose media URL carries no
-                  authentication at all and would be a permanent public link to a
-                  recorded conversation between two colleagues.
-                */}
-                <audio
-                  controls
-                  preload="metadata"
-                  src={recordingUrl(r)}
-                  className="w-full"
-                />
-                <span className="text-xs text-muted-foreground">
-                  {duration(r.durationSec)}
-                  {r.createdAt && ` · ${formatEmailDate(r.createdAt)}`}
-                </span>
-              </div>
-            ))}
-            {processing && <RecordingProcessing />}
-            </>
+            <CallRecordingList recordings={playable} processing={processing} />
           )}
         </div>
 
         <CallSummaryPanel summary={data?.summary} />
       </Card>
-    </div>
-  );
-}
-
-/** SignalWire files a long call's audio minutes after it ends — say so, never "none". */
-function RecordingProcessing() {
-  return (
-    <p className="flex items-center gap-2 text-sm text-muted-foreground">
-      <Loader2 className="size-4 animate-spin" aria-hidden />
-      Recording is still processing — loading…
-    </p>
-  );
-}
-
-
-function Detail({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex flex-col">
-      <dt className="text-xs uppercase tracking-wide text-muted-foreground">
-        {label}
-      </dt>
-      <dd className="font-medium">{value || '—'}</dd>
     </div>
   );
 }

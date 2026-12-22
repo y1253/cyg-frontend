@@ -5,9 +5,9 @@ import { ConfirmRemoveButton } from '@/components/CompanySettings/ConfirmRemoveB
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { useDeletePromoCode } from '@/hooks/useDeletePromoCode';
-import { usePromoCodes } from '@/hooks/usePromoCodes';
-import { useSavePromoCode } from '@/hooks/useSavePromoCode';
+import { useDeletePromoCode } from '@/hooks/billing/useDeletePromoCode';
+import { usePromoCodes } from '@/hooks/billing/usePromoCodes';
+import { useSavePromoCode } from '@/hooks/billing/useSavePromoCode';
 import { cn } from '@/lib/utils';
 import { fmtDay } from '../customer-format';
 import { promoValueText } from './billing-format';

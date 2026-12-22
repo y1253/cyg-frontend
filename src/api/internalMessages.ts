@@ -1,4 +1,4 @@
-import { fetchWithAuth, handleUnauthorized } from './client';
+import { handleUnauthorized, http, isHttpError } from './client';
 
 // Internal staff-to-staff messaging. Shapes deliberately mirror the Gmail
 // EmailSummary/EmailDetail/EmailListResult types in ./gmail so the message-row and
@@ -77,21 +77,23 @@ export interface InternalThreadResult {
   messages: InternalMessageDetail[];
 }
 
-async function json<T>(res: Response): Promise<T> {
-  if (!res.ok) {
-    const text = await res.text();
-    let message = text;
-    try {
-      const parsed = JSON.parse(text) as { message?: string | string[] };
-      message = Array.isArray(parsed.message)
-        ? parsed.message.join(', ')
-        : (parsed.message ?? text);
-    } catch {
-      // non-JSON error body — surface the raw text
-    }
-    throw new Error(message || `Request failed (${res.status})`);
+/** A GET; a failure answer throws `Error(<server message, array joined by ", ">)`. */
+async function get<T>(token: string, url: string): Promise<T> {
+  try {
+    return await http<T>({ url, token });
+  } catch (e) {
+    if (!isHttpError(e)) throw e;
+    // A JSON body without `message` reads as its own text, as before. A non-JSON body
+    // (a proxy page) is not kept by the client, so it reads as `Request failed (status)`.
+    const parsed = e.body as { message?: string | string[] } | null;
+    const message =
+      parsed === null
+        ? ''
+        : Array.isArray(parsed.message)
+          ? parsed.message.join(', ')
+          : (parsed.message ?? JSON.stringify(parsed));
+    throw new Error(message || `Request failed (${e.status})`);
   }
-  return res.json() as Promise<T>;
 }
 
 export async function fetchInternalMessages(
@@ -106,33 +108,33 @@ export async function fetchInternalMessages(
   if (cursor) params.set('cursor', String(cursor));
   if (q) params.set('q', q);
   for (const [key, value] of Object.entries(filters ?? {})) params.set(key, value);
-  return json(await fetchWithAuth(token, `${BASE}?${params.toString()}`));
+  return get(token, `${BASE}?${params.toString()}`);
 }
 
 export async function fetchInternalMessage(
   token: string,
   id: number,
 ): Promise<InternalMessageDetail> {
-  return json(await fetchWithAuth(token, `${BASE}/${id}`));
+  return get(token, `${BASE}/${id}`);
 }
 
 export async function fetchInternalThread(
   token: string,
   threadId: number,
 ): Promise<InternalThreadResult> {
-  return json(await fetchWithAuth(token, `${BASE}/thread?threadId=${threadId}`));
+  return get(token, `${BASE}/thread?threadId=${threadId}`);
 }
 
 export async function fetchInternalUncompletedCount(
   token: string,
 ): Promise<{ count: number }> {
-  return json(await fetchWithAuth(token, `${BASE}/uncompleted-count`));
+  return get(token, `${BASE}/uncompleted-count`);
 }
 
 export async function fetchInternalUnreadCount(
   token: string,
 ): Promise<{ count: number }> {
-  return json(await fetchWithAuth(token, `${BASE}/unread-count`));
+  return get(token, `${BASE}/unread-count`);
 }
 
 export async function sendInternalMessage(
@@ -165,9 +167,9 @@ export async function sendInternalMessage(
   if (data.isForward) form.set('isForward', '1');
   data.files?.forEach((f) => form.append('attachments', f));
 
-  // XHR rather than fetch: attachments run to 250 MB each, and fetch still has no
-  // upload-progress event. The auth header and the error shape match
-  // `fetchWithAuth` + `json()` exactly, so callers can't tell the difference.
+  // XHR rather than fetch / axios: attachments run to 250 MB each, and fetch still has no
+  // upload-progress event. The auth header and the error shape match the other calls
+  // here, so callers can't tell the difference.
   return new Promise<InternalMessageDetail>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', BASE);
@@ -190,7 +192,7 @@ export async function sendInternalMessage(
         }
         return;
       }
-      // `fetchWithAuth` does this for every other call; a token that lapsed
+      // The axios client does this for every other call; a token that lapsed
       // mid-upload has to log out the same way rather than read as a send failure.
       if (xhr.status === 401) handleUnauthorized();
       let message = xhr.responseText;
@@ -227,10 +229,13 @@ export async function setInternalMessageState(
   id: number,
   action: InternalStateAction,
 ): Promise<void> {
-  const res = await fetchWithAuth(token, `${BASE}/${id}/${action}`, {
+  await http({
     method: 'PATCH',
+    url: `${BASE}/${id}/${action}`,
+    token,
+    errorMessage: `Failed to mark message ${action}`,
+    serverMessage: false,
   });
-  if (!res.ok) throw new Error(`Failed to mark message ${action}`);
 }
 
 /**
@@ -256,5 +261,5 @@ export function internalEventsUrl(token: string): string {
 export async function fetchUserDirectory(
   token: string,
 ): Promise<DirectoryUser[]> {
-  return json(await fetchWithAuth(token, '/api/users/directory'));
+  return get(token, '/api/users/directory');
 }

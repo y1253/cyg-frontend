@@ -1,16 +1,8 @@
 import { useState, useEffect } from 'react';
-import {
-  Download,
-  FileSpreadsheet,
-  FileText,
-  ExternalLink,
-  Image as ImageIcon,
-  Music,
-  Video as VideoIcon,
-  File as FileIcon,
-} from 'lucide-react';
+import { Download, FileSpreadsheet, FileText, ExternalLink } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAttachmentViewer } from './AttachmentViewerContext';
+import { resolveKind } from './attachment-kind';
 
 // Human-readable byte size, e.g. 1536 → "1.5 KB".
 function formatBytes(bytes?: number): string {
@@ -23,63 +15,6 @@ function formatBytes(bytes?: number): string {
     unit++;
   }
   return `${value % 1 === 0 ? value : value.toFixed(1)} ${units[unit]}`;
-}
-
-type AttachmentKind = 'image' | 'audio' | 'video' | 'pdf' | 'sheet' | 'other';
-
-const EXT_KINDS: Record<string, AttachmentKind> = {
-  // image
-  jpg: 'image', jpeg: 'image', png: 'image', gif: 'image', webp: 'image',
-  bmp: 'image', heic: 'image', heif: 'image', svg: 'image',
-  // audio
-  mp3: 'audio', m4a: 'audio', wav: 'audio', ogg: 'audio', oga: 'audio',
-  opus: 'audio', amr: 'audio', aac: 'audio', flac: 'audio', weba: 'audio',
-  // video
-  mp4: 'video', mov: 'video', m4v: 'video', webm: 'video', avi: 'video',
-  mkv: 'video', '3gp': 'video',
-  // pdf
-  pdf: 'pdf',
-  // spreadsheets (request #12) — old binary .xls stays a download card: the
-  // preview's reader (exceljs) cannot parse it.
-  xlsx: 'sheet', xlsm: 'sheet', csv: 'sheet',
-};
-
-const SHEET_MIMES = new Set([
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  'application/vnd.ms-excel.sheet.macroenabled.12',
-  'text/csv',
-  'application/csv',
-]);
-
-// MIME types that carry no information — always defer to the filename extension.
-const GENERIC_MIMES = new Set([
-  '',
-  'application/octet-stream',
-  'binary/octet-stream',
-  'application/download',
-  'application/force-download',
-]);
-
-// Resolve what to render from the MIME type first, then fall back to the filename
-// extension when the MIME is generic (e.g. voice attachments often arrive as
-// application/octet-stream, which would otherwise never enter the audio player).
-// Gmail's MIME strings are messy: they can carry parameters (`audio/mpeg; name="x"`),
-// arrive uppercased, or be absent entirely on `noname` parts — normalize before
-// matching, and only treat a filename tail as an extension when there is a real dot.
-function resolveKind(mimeType: string, filename: string): AttachmentKind {
-  const mime = (mimeType ?? '').split(';')[0].trim().toLowerCase();
-  if (!GENERIC_MIMES.has(mime)) {
-    if (mime.startsWith('image/')) return 'image';
-    if (mime.startsWith('audio/')) return 'audio';
-    if (mime.startsWith('video/')) return 'video';
-    if (mime === 'application/pdf' || mime === 'application/x-pdf') return 'pdf';
-    if (SHEET_MIMES.has(mime)) return 'sheet';
-  }
-  const name = filename ?? '';
-  const dot = name.lastIndexOf('.');
-  // `dot > 0` — a leading-dot name like ".bashrc" has no extension.
-  const ext = dot > 0 ? name.slice(dot + 1).trim().toLowerCase() : '';
-  return EXT_KINDS[ext] ?? 'other';
 }
 
 interface AttachmentPreviewProps {
@@ -348,78 +283,3 @@ export function AttachmentPreview({
   );
 }
 
-// Icon element for an attachment kind, used by the compact chip. Returns an element
-// (not a component reference) so it isn't treated as a component created in render.
-function kindIcon(kind: AttachmentKind, className: string) {
-  switch (kind) {
-    case 'image':
-      return <ImageIcon className={className} />;
-    case 'audio':
-      return <Music className={className} />;
-    case 'video':
-      return <VideoIcon className={className} />;
-    case 'pdf':
-      return <FileText className={className} />;
-    case 'sheet':
-      return <FileSpreadsheet className={className} />;
-    default:
-      return <FileIcon className={className} />;
-  }
-}
-
-interface AttachmentChipProps {
-  // Inline-disposition URL — opened in a new tab to preview outside the email.
-  url: string;
-  // Attachment-disposition URL — used by the hover download button.
-  downloadUrl: string;
-  mimeType: string;
-  filename: string;
-}
-
-// A compact Gmail-style attachment pill for the inbox list row: a type icon + the
-// filename. Clicking opens the file in a new tab (preview outside the email);
-// hovering reveals an explicit download button. Clicks stop propagation so the
-// surrounding email row doesn't open.
-export function AttachmentChip({
-  url,
-  downloadUrl,
-  mimeType,
-  filename,
-}: AttachmentChipProps) {
-  const { open: openViewer } = useAttachmentViewer();
-  const kind = resolveKind(mimeType, filename);
-  return (
-    <span className="group/chip relative inline-flex max-w-[11rem] items-center gap-1.5 rounded-full border bg-background py-1 pl-2 pr-1.5 text-xs text-foreground/80 transition-colors hover:bg-muted/60">
-      <button
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          // A browser can't show a spreadsheet in a tab (it would just download it),
-          // so a sheet opens in the app's viewer instead.
-          if (kind === 'sheet') {
-            openViewer({ url, downloadUrl, mimeType, filename, kind: 'sheet' });
-            return;
-          }
-          window.open(url, '_blank', 'noopener,noreferrer');
-        }}
-        title={`Open ${filename}`}
-        className="flex min-w-0 items-center gap-1.5"
-      >
-        {kindIcon(kind, 'h-3.5 w-3.5 shrink-0 text-muted-foreground')}
-        <span className="truncate">{filename}</span>
-      </button>
-      <a
-        href={downloadUrl}
-        download={filename}
-        target="_blank"
-        rel="noopener noreferrer"
-        onClick={(e) => e.stopPropagation()}
-        title={`Download ${filename}`}
-        aria-label={`Download ${filename}`}
-        className="shrink-0 rounded-full p-0.5 text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus:opacity-100 group-hover/chip:opacity-100"
-      >
-        <Download className="h-3.5 w-3.5" />
-      </a>
-    </span>
-  );
-}

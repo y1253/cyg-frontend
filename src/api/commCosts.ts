@@ -1,8 +1,7 @@
-import { fetchWithAuth } from './client';
+import { http } from './client';
 import type { CostRange } from './aiCosts';
 
 const API = '/api';
-const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
 /** step12d: what customer-site customers' texts, WhatsApps and calls cost (ADMIN only). */
 export interface CommTotals {
@@ -100,13 +99,6 @@ export type CommProviderInput = Partial<Record<ProviderPriceField, number | null
   voicePricingUrl?: string | null;
 };
 
-async function throwOnError(res: Response, fallback = 'Request failed') {
-  if (res.ok) return;
-  const body = (await res.json().catch(() => ({}))) as { message?: string | string[] };
-  const message = Array.isArray(body.message) ? body.message.join(', ') : body.message;
-  throw new Error(message ?? fallback);
-}
-
 const query = (r: CostRange) => {
   const q = new URLSearchParams();
   if (r.from) q.set('from', r.from);
@@ -115,30 +107,30 @@ const query = (r: CostRange) => {
   return s ? `?${s}` : '';
 };
 
-export async function fetchCustomerCommCost(
+export function fetchCustomerCommCost(
   token: string,
   customerId: number,
   range: CostRange,
 ): Promise<CustomerCommCostDetail> {
-  const res = await fetchWithAuth(token, `${API}/comm-costs/customers/${customerId}${query(range)}`);
-  await throwOnError(res, "Could not load this customer's phone & text costs");
-  return res.json() as Promise<CustomerCommCostDetail>;
-}
-
-export async function fetchCommProviders(token: string): Promise<CommProvider[]> {
-  const res = await fetchWithAuth(token, `${API}/comm-costs/providers`);
-  await throwOnError(res, 'Could not load provider prices');
-  return res.json() as Promise<CommProvider[]>;
-}
-
-export async function updateCommProvider(token: string, id: number, input: CommProviderInput): Promise<CommProvider> {
-  const res = await fetchWithAuth(token, `${API}/comm-costs/providers/${id}`, {
-    method: 'PATCH',
-    headers: JSON_HEADERS,
-    body: JSON.stringify(input),
+  return http<CustomerCommCostDetail>({
+    url: `${API}/comm-costs/customers/${customerId}${query(range)}`,
+    token,
+    errorMessage: "Could not load this customer's phone & text costs",
   });
-  await throwOnError(res, 'Could not save the prices');
-  return res.json() as Promise<CommProvider>;
+}
+
+export function fetchCommProviders(token: string): Promise<CommProvider[]> {
+  return http<CommProvider[]>({ url: `${API}/comm-costs/providers`, token, errorMessage: 'Could not load provider prices' });
+}
+
+export function updateCommProvider(token: string, id: number, input: CommProviderInput): Promise<CommProvider> {
+  return http<CommProvider>({
+    method: 'PATCH',
+    url: `${API}/comm-costs/providers/${id}`,
+    data: input,
+    token,
+    errorMessage: 'Could not save the prices',
+  });
 }
 
 /** Why a text / call was sent, in words. */

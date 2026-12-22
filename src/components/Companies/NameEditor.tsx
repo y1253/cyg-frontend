@@ -1,8 +1,4 @@
-import {
-  useState,
-  type PointerEvent as ReactPointerEvent,
-  type ReactNode,
-} from "react";
+import { useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { GripVertical, Loader2, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,14 +19,17 @@ import {
   type NameFieldKind,
   type NamesFull,
 } from "@/api/customerNames";
-import { useChangeCustomerRule } from "@/hooks/useChangeCustomerRule";
-import { useEditNames } from "@/hooks/useCustomerNamesFull";
+import { useChangeCustomerRule } from '@/hooks/customer-rules/useChangeCustomerRule';
+import { useEditNames } from '@/hooks/customer-rules/useEditNames';
 import { canAddOption, QBO_KIND_LABELS } from "@/lib/custom-columns";
 import { NONE, PARENT, pickValue } from "@/lib/name-picks";
-import { useAddColumnOption } from "@/hooks/useRulesCatalog";
-import { ColumnCell } from "./BankCustomCell";
+import { useAddColumnOption } from '@/hooks/customer-rules/useAddColumnOption';
+import { ColumnCell } from "./ColumnCell";
 import { NewCategoryDialog } from "./NewCategoryDialog";
-import { SplitRuleDialog, type SplitTarget } from "./SplitRules";
+import { SplitRuleDialog } from "./split-rules/SplitRuleDialog";
+import type { SplitTarget } from "./split-rules/split-rules";
+import { CategorySelect } from "./customer-rules/CategorySelect";
+import { RenameField } from "./customer-rules/RenameField";
 
 /**
  * What the editor works on: a name with no sub-names, or a sub-name (with its own
@@ -742,39 +741,6 @@ export function NameEditor({
   );
 }
 
-/** A category picker whose last item is "New category…" (step8). */
-function CategorySelect({
-  value,
-  disabled,
-  items,
-  onValueChange,
-}: {
-  value: string;
-  disabled: boolean;
-  items: Record<string, string>;
-  onValueChange: (v: string | null) => void;
-}) {
-  return (
-    <Select
-      items={items}
-      value={value}
-      disabled={disabled}
-      onValueChange={onValueChange}
-    >
-      <SelectTrigger size="sm" className="w-full min-w-0">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent className="max-h-72">
-        {Object.entries(items).map(([k, v]) => (
-          <SelectItem key={k} value={k}>
-            {v}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  );
-}
-
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
@@ -786,37 +752,3 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function RenameField({
-  value,
-  disabled,
-  onSave,
-}: {
-  value: string;
-  disabled: boolean;
-  onSave: (v: string) => void;
-}) {
-  const [draft, setDraft] = useState(value);
-  return (
-    <form
-      className="flex min-w-0 gap-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (draft.trim() && draft.trim() !== value) onSave(draft.trim());
-      }}
-    >
-      <Input
-        className="h-8 min-w-0 flex-1"
-        value={draft}
-        disabled={disabled}
-        onChange={(e) => setDraft(e.target.value)}
-      />
-      <Button
-        size="sm"
-        type="submit"
-        disabled={disabled || !draft.trim() || draft.trim() === value}
-      >
-        Rename
-      </Button>
-    </form>
-  );
-}

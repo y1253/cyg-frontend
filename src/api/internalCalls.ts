@@ -1,4 +1,4 @@
-import { fetchWithAuth } from './client';
+import { http } from './client';
 import { markDialedHere } from '@/lib/dialIntent';
 import type {
   CallSummary,
@@ -8,7 +8,6 @@ import type {
 } from './phone';
 
 const API = '/api';
-const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
 /** One staff-to-staff call, from the viewing user's point of view. */
 export interface InternalCall {
@@ -73,17 +72,6 @@ export interface InternalCallRecording {
   ready?: boolean;
 }
 
-async function throwOnError(res: Response, fallback: string) {
-  if (res.ok) return;
-  const body = (await res.json().catch(() => ({}))) as {
-    message?: string | string[];
-  };
-  const message = Array.isArray(body.message)
-    ? body.message.join(', ')
-    : body.message;
-  throw new Error(message ?? fallback);
-}
-
 export async function fetchInternalCalls(
   token: string,
   folder: InternalCallFolder = 'INBOX',
@@ -91,27 +79,21 @@ export async function fetchInternalCalls(
 ): Promise<InternalCallListResult> {
   const params = new URLSearchParams({ folder });
   if (cursor) params.set('cursor', String(cursor));
-  const res = await fetchWithAuth(
+  return http<InternalCallListResult>({
+    url: `${API}/internal-calls?${params.toString()}`,
     token,
-    `${API}/internal-calls?${params.toString()}`,
-    { method: 'GET' },
-  );
-  await throwOnError(res, 'Failed to load your calls');
-  return res.json() as Promise<InternalCallListResult>;
+    errorMessage: 'Failed to load your calls',
+  });
 }
 
 export async function fetchInternalCallCounts(
   token: string,
 ): Promise<{ unread: number; uncompleted: number; missedUnread: number }> {
-  const res = await fetchWithAuth(token, `${API}/internal-calls/counts`, {
-    method: 'GET',
+  return http<{ unread: number; uncompleted: number; missedUnread: number }>({
+    url: `${API}/internal-calls/counts`,
+    token,
+    errorMessage: 'Failed to load your call counts',
   });
-  await throwOnError(res, 'Failed to load your call counts');
-  return res.json() as Promise<{
-    unread: number;
-    uncompleted: number;
-    missedUnread: number;
-  }>;
 }
 
 /**
@@ -126,12 +108,12 @@ export async function setInternalCallState(
   sid: string,
   action: InternalCallStateAction,
 ): Promise<void> {
-  const res = await fetchWithAuth(
+  await http({
+    method: 'PATCH',
+    url: `${API}/internal-calls/${encodeURIComponent(sid)}/${action}`,
     token,
-    `${API}/internal-calls/${encodeURIComponent(sid)}/${action}`,
-    { method: 'PATCH' },
-  );
-  await throwOnError(res, 'Failed to update the call');
+    errorMessage: 'Failed to update the call',
+  });
 }
 
 export async function startInternalCall(
@@ -142,16 +124,13 @@ export async function startInternalCall(
   // `dialIntent.ts`; leg 1 here carries no SIP marker at all, so being the tab that
   // dialled is the only thing distinguishing us from every other browser on the account.
   markDialedHere();
-  const res = await fetchWithAuth(token, `${API}/internal-calls`, {
+  return http<{ callSid: string; peer: { id: number; name: string } }>({
     method: 'POST',
-    headers: JSON_HEADERS,
-    body: JSON.stringify({ calleeId }),
+    url: `${API}/internal-calls`,
+    data: { calleeId },
+    token,
+    errorMessage: 'Could not place the call',
   });
-  await throwOnError(res, 'Could not place the call');
-  return res.json() as Promise<{
-    callSid: string;
-    peer: { id: number; name: string };
-  }>;
 }
 
 export interface InternalCallRecordingsResult {
@@ -165,13 +144,11 @@ export async function fetchInternalCallRecordings(
   token: string,
   sid: string,
 ): Promise<InternalCallRecordingsResult> {
-  const res = await fetchWithAuth(
+  return http<InternalCallRecordingsResult>({
+    url: `${API}/internal-calls/${encodeURIComponent(sid)}/recordings`,
     token,
-    `${API}/internal-calls/${encodeURIComponent(sid)}/recordings`,
-    { method: 'GET' },
-  );
-  await throwOnError(res, 'Failed to load the recording');
-  return res.json() as Promise<InternalCallRecordingsResult>;
+    errorMessage: 'Failed to load the recording',
+  });
 }
 
 /**
@@ -185,17 +162,13 @@ export async function transferInternalCallBlind(
   sid: string,
   targetUserId: number,
 ): Promise<TransferResult> {
-  const res = await fetchWithAuth(
+  return http<TransferResult>({
+    method: 'POST',
+    url: `${API}/internal-calls/${encodeURIComponent(sid)}/transfer/blind`,
+    data: { targetUserId },
     token,
-    `${API}/internal-calls/${encodeURIComponent(sid)}/transfer/blind`,
-    {
-      method: 'POST',
-      headers: JSON_HEADERS,
-      body: JSON.stringify({ targetUserId }),
-    },
-  );
-  await throwOnError(res, 'Could not transfer the call');
-  return res.json() as Promise<TransferResult>;
+    errorMessage: 'Could not transfer the call',
+  });
 }
 
 /**
@@ -209,12 +182,11 @@ export async function fetchInternalTransferStatus(
   token: string,
   sid: string,
 ): Promise<TransferStatus> {
-  const res = await fetchWithAuth(
+  return http<TransferStatus>({
+    url: `${API}/internal-calls/${encodeURIComponent(sid)}/transfer-status`,
     token,
-    `${API}/internal-calls/${encodeURIComponent(sid)}/transfer-status`,
-  );
-  await throwOnError(res, 'Could not check the transfer');
-  return res.json() as Promise<TransferStatus>;
+    errorMessage: 'Could not check the transfer',
+  });
 }
 
 // ─── Conference: bring a third colleague onto a staff call ───────────────────
@@ -224,20 +196,20 @@ export async function fetchInternalTransferStatus(
 // borrowing a company's support number would bill and brand a client's number — and
 // surface the leg in that client's timeline.
 
-async function internalConference(
+function internalConference(
   token: string,
   sid: string,
   op: string,
   body: Record<string, unknown> | undefined,
   fallback: string,
 ): Promise<ConferenceStatus> {
-  const res = await fetchWithAuth(
+  return http<ConferenceStatus>({
+    method: 'POST',
+    url: `${API}/internal-calls/${encodeURIComponent(sid)}/conference/${op}`,
+    data: body ?? {},
     token,
-    `${API}/internal-calls/${encodeURIComponent(sid)}/conference/${op}`,
-    { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(body ?? {}) },
-  );
-  await throwOnError(res, fallback);
-  return res.json() as Promise<ConferenceStatus>;
+    errorMessage: fallback,
+  });
 }
 
 export function addToInternalConference(
@@ -314,12 +286,11 @@ export async function fetchInternalConferenceStatus(
   token: string,
   sid: string,
 ): Promise<ConferenceStatus> {
-  const res = await fetchWithAuth(
+  return http<ConferenceStatus>({
+    url: `${API}/internal-calls/${encodeURIComponent(sid)}/conference-status`,
     token,
-    `${API}/internal-calls/${encodeURIComponent(sid)}/conference-status`,
-  );
-  await throwOnError(res, 'Could not check the call');
-  return res.json() as Promise<ConferenceStatus>;
+    errorMessage: 'Could not check the call',
+  });
 }
 
 /**
@@ -339,11 +310,11 @@ export async function fetchInternalConferenceStatus(
  * never leave somebody staring at a call they have visibly hung up on.
  */
 export function hangUpInternalCall(token: string, sid: string): void {
-  void fetchWithAuth(
+  void http({
+    method: 'POST',
+    url: `${API}/internal-calls/${encodeURIComponent(sid)}/hangup`,
     token,
-    `${API}/internal-calls/${encodeURIComponent(sid)}/hangup`,
-    { method: 'POST', headers: JSON_HEADERS },
-  ).catch(() => undefined);
+  }).catch(() => undefined);
 }
 
 /**
@@ -364,11 +335,11 @@ export async function setInternalCallHold(
   held: boolean,
 ): Promise<void> {
   try {
-    await fetchWithAuth(
+    await http({
+      method: 'POST',
+      url: `${API}/internal-calls/${encodeURIComponent(sid)}/${held ? 'hold' : 'resume'}`,
       token,
-      `${API}/internal-calls/${encodeURIComponent(sid)}/${held ? 'hold' : 'resume'}`,
-      { method: 'POST', headers: JSON_HEADERS },
-    );
+    });
   } catch {
     /* best effort — see the docblock */
   }
@@ -394,15 +365,12 @@ export function reportInternalCallEnded(
   sid: string,
   body: { answered: boolean; durationSec: number },
 ): void {
-  void fetchWithAuth(
+  void http({
+    method: 'POST',
+    url: `${API}/internal-calls/${encodeURIComponent(sid)}/ended`,
+    data: body,
     token,
-    `${API}/internal-calls/${encodeURIComponent(sid)}/ended`,
-    {
-      method: 'POST',
-      headers: JSON_HEADERS,
-      body: JSON.stringify(body),
-    },
-  ).catch(() => undefined);
+  }).catch(() => undefined);
 }
 
 /**
@@ -418,9 +386,10 @@ export function reportInternalCallEndedOnUnload(
   body: { answered: boolean; durationSec: number },
 ): void {
   try {
+    // fetch, not axios: `keepalive` must outlive the unloading page.
     void fetch(`${API}/internal-calls/${encodeURIComponent(sid)}/ended`, {
       method: 'POST',
-      headers: { ...JSON_HEADERS, Authorization: `Bearer ${token}` },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify(body),
       keepalive: true,
     }).catch(() => undefined);

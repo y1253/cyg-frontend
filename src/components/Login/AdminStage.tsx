@@ -1,5 +1,9 @@
 import { ArrowRight, Eye, EyeOff } from 'lucide-react';
-import { BackLink, ErrorBox, Field, StageHeading, SubmitButton } from './LoginUI';
+import { BackLink } from './BackLink';
+import { ErrorBox } from './ErrorBox';
+import { Field } from './Field';
+import { StageHeading } from './StageHeading';
+import { SubmitButton } from './SubmitButton';
 
 export function AdminStage({
   email,

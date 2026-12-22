@@ -1,12 +1,10 @@
-import { fetchWithAuth } from './client';
-
-const API = '/api';
-
-const JSON_HEADERS = { 'Content-Type': 'application/json' };
+import { APIClient, http } from './client';
 
 // Registration moved to the customer site (cygfinance.com/dashboard/register), which
 // talks to this server's `/registrations` routes with a CUSTOMER token (step2,
 // 2026-10-15). The staff app has no registration form any more.
+
+const companies = new APIClient<CompanyDetail>('/api/companies');
 
 // ─── Shared types ─────────────────────────────────────────────────────────────
 
@@ -43,10 +41,13 @@ export interface CompanySummary {
   importantTodos: number;
 }
 
-export async function fetchCompanies(token: string): Promise<CompanySummary[]> {
-  const res = await fetchWithAuth(token, `${API}/companies`, { headers: JSON_HEADERS });
-  if (!res.ok) throw new Error('Failed to fetch companies');
-  return res.json() as Promise<CompanySummary[]>;
+export function fetchCompanies(token: string): Promise<CompanySummary[]> {
+  return http<CompanySummary[]>({
+    url: '/api/companies',
+    token,
+    errorMessage: 'Failed to fetch companies',
+    serverMessage: false,
+  });
 }
 
 // ─── Company detail ───────────────────────────────────────────────────────────
@@ -108,10 +109,8 @@ export interface CompanyDetail {
   todos: TodoItem[];
 }
 
-export async function fetchCompany(token: string, id: number): Promise<CompanyDetail> {
-  const res = await fetchWithAuth(token, `${API}/companies/${id}`, { headers: JSON_HEADERS });
-  if (!res.ok) throw new Error('Failed to fetch company');
-  return res.json() as Promise<CompanyDetail>;
+export function fetchCompany(token: string, id: number): Promise<CompanyDetail> {
+  return companies.get(id, { token, errorMessage: 'Failed to fetch company', serverMessage: false });
 }
 
 // ─── Update company ───────────────────────────────────────────────────────────
@@ -140,54 +139,38 @@ export interface UpdateCompanyData {
   billingPassword?: string;
 }
 
-export async function updateCompany(
+export function updateCompany(
   token: string,
   id: number,
   data: UpdateCompanyData,
 ): Promise<{ id: number }> {
-  const res = await fetchWithAuth(token, `${API}/companies/${id}`, {
-    method: 'PATCH',
-    headers: JSON_HEADERS,
-    body: JSON.stringify(data),
+  return companies.patch<UpdateCompanyData, { id: number }>(id, data, {
+    token,
+    errorMessage: 'Failed to update company',
   });
-  if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { message?: string };
-    throw new Error(body.message ?? 'Failed to update company');
-  }
-  return res.json() as Promise<{ id: number }>;
 }
 
 // ─── Customer account (step8 #22, ADMIN) ─────────────────────────────────────
 
 /** Change or remove (null) the cygfinance.com account a company belongs to. */
-export async function setCompanyCustomer(
+export function setCompanyCustomer(
   token: string,
   id: number,
   customerId: number | null,
 ): Promise<{ customerId: number | null }> {
-  const res = await fetchWithAuth(token, `${API}/companies/${id}/customer`, {
+  return http<{ customerId: number | null }>({
     method: 'PATCH',
-    headers: JSON_HEADERS,
-    body: JSON.stringify({ customerId }),
+    url: `/api/companies/${id}/customer`,
+    data: { customerId },
+    token,
+    errorMessage: 'Could not change the customer account',
   });
-  if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { message?: string };
-    throw new Error(body.message ?? 'Could not change the customer account');
-  }
-  return res.json() as Promise<{ customerId: number | null }>;
 }
 
 // ─── Delete company ──────────────────────────────────────────────────────────
 
-export async function deleteCompany(token: string, id: number): Promise<void> {
-  const res = await fetchWithAuth(token, `${API}/companies/${id}`, {
-    method: 'DELETE',
-    headers: JSON_HEADERS,
-  });
-  if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { message?: string };
-    throw new Error(body.message ?? 'Failed to delete company');
-  }
+export function deleteCompany(token: string, id: number): Promise<void> {
+  return companies.delete(id, { token, errorMessage: 'Failed to delete company' });
 }
 
 // ─── Deleted companies ────────────────────────────────────────────────────────
@@ -200,50 +183,46 @@ export interface DeletedCompanySummary {
   deletedAt: string;
 }
 
-export async function fetchDeletedCompanies(token: string): Promise<DeletedCompanySummary[]> {
-  const res = await fetchWithAuth(token, `${API}/companies/deleted`, { headers: JSON_HEADERS });
-  if (!res.ok) throw new Error('Failed to fetch deleted companies');
-  return res.json() as Promise<DeletedCompanySummary[]>;
+export function fetchDeletedCompanies(token: string): Promise<DeletedCompanySummary[]> {
+  return http<DeletedCompanySummary[]>({
+    url: '/api/companies/deleted',
+    token,
+    errorMessage: 'Failed to fetch deleted companies',
+    serverMessage: false,
+  });
 }
 
 export async function restoreCompany(token: string, id: number): Promise<void> {
-  const res = await fetchWithAuth(token, `${API}/companies/${id}/restore`, {
+  await http({
     method: 'PATCH',
-    headers: JSON_HEADERS,
+    url: `/api/companies/${id}/restore`,
+    token,
+    errorMessage: 'Failed to restore company',
   });
-  if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { message?: string };
-    throw new Error(body.message ?? 'Failed to restore company');
-  }
 }
 
 export async function permanentDeleteCompany(token: string, id: number): Promise<void> {
-  const res = await fetchWithAuth(token, `${API}/companies/${id}/permanent`, {
+  await http({
     method: 'DELETE',
-    headers: JSON_HEADERS,
+    url: `/api/companies/${id}/permanent`,
+    token,
+    errorMessage: 'Failed to permanently delete company',
   });
-  if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { message?: string };
-    throw new Error(body.message ?? 'Failed to permanently delete company');
-  }
 }
 
 // ─── Assign user ─────────────────────────────────────────────────────────────
 
 /** Sets the company's assignees to exactly `userIds` (`[]` = unassigned). */
-export async function assignCompanyUsers(
+export function assignCompanyUsers(
   token: string,
   companyId: number,
   userIds: number[],
 ): Promise<{ ok: boolean; assignedUsers: AssignedUser[] }> {
-  const res = await fetchWithAuth(token, `${API}/companies/${companyId}/assign`, {
+  return http<{ ok: boolean; assignedUsers: AssignedUser[] }>({
     method: 'PATCH',
-    headers: JSON_HEADERS,
-    body: JSON.stringify({ userIds }),
+    url: `/api/companies/${companyId}/assign`,
+    data: { userIds },
+    token,
+    errorMessage: 'Failed to assign users',
   });
-  if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { message?: string };
-    throw new Error(body.message ?? 'Failed to assign users');
-  }
-  return res.json() as Promise<{ ok: boolean; assignedUsers: AssignedUser[] }>;
 }

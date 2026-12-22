@@ -1,4 +1,4 @@
-import { fetchWithAuth } from './client';
+import { http, httpBlob, isHttpError } from './client';
 
 const API = '/api';
 
@@ -108,14 +108,11 @@ function loadError(what: string, status: number | null): Error {
 }
 
 async function getJson<T>(token: string, url: string, what: string): Promise<T> {
-  let res: Response;
   try {
-    res = await fetchWithAuth(token, url);
-  } catch {
-    throw loadError(what, null);
+    return await http<T>({ url, token });
+  } catch (e) {
+    throw loadError(what, isHttpError(e) ? e.status : null);
   }
-  if (!res.ok) throw loadError(what, res.status);
-  return res.json() as Promise<T>;
 }
 
 export const fetchCustomers = (token: string) =>
@@ -146,12 +143,13 @@ export async function openStatementPdf(
 ): Promise<void> {
   const tab = window.open('', '_blank');
   try {
-    const res = await fetchWithAuth(
+    const blob = await httpBlob({
+      url: `${API}/customers/${customerId}/statements/${statementId}/file`,
       token,
-      `${API}/customers/${customerId}/statements/${statementId}/file`,
-    );
-    if (!res.ok) throw new Error('The original file is no longer available');
-    const url = URL.createObjectURL(await res.blob());
+      errorMessage: 'The original file is no longer available',
+      serverMessage: false,
+    });
+    const url = URL.createObjectURL(blob);
     if (tab) tab.location.href = url;
     else window.location.href = url;
     setTimeout(() => URL.revokeObjectURL(url), 60_000);

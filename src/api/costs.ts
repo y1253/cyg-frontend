@@ -1,4 +1,4 @@
-import { fetchWithAuth } from './client';
+import { http } from './client';
 import type { CostRange } from './aiCosts';
 
 /** The kinds of spend the Costs tab filters on. */
@@ -48,11 +48,9 @@ export async function fetchAllCustomerCosts(token: string, range: CostRange): Pr
   if (range.from) q.set('from', range.from);
   if (range.to) q.set('to', range.to);
   const s = q.toString();
-  const res = await fetchWithAuth(token, `/api/costs/customers${s ? `?${s}` : ''}`);
-  if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { message?: string | string[] };
-    const message = Array.isArray(body.message) ? body.message.join(', ') : body.message;
-    throw new Error(message ?? 'Could not load costs');
-  }
-  return res.json() as Promise<CostsResponse>;
+  return http<CostsResponse>({
+    url: `/api/costs/customers${s ? `?${s}` : ''}`,
+    token,
+    errorMessage: 'Could not load costs',
+  });
 }

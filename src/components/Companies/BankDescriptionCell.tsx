@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import type { BankTransactionRow } from '@/api/bankTransactions';
-import { useSaveBankMemo } from '@/hooks/useBankTransactions';
+import { useSaveBankMemo } from '@/hooks/bank/useSaveBankMemo';
 import { cn } from '@/lib/utils';
 
 /**

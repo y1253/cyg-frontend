@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
-import { BackLink, ErrorBox, Field, StageHeading, SubmitButton } from './LoginUI';
+import { BackLink } from './BackLink';
+import { ErrorBox } from './ErrorBox';
+import { Field } from './Field';
+import { StageHeading } from './StageHeading';
+import { SubmitButton } from './SubmitButton';
 import { TEXT_MUTED, TEAL } from './loginTheme';
 
 /** Must match RESEND_GAP_MS on the server (auth/login-challenge.ts). */

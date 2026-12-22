@@ -1,7 +1,6 @@
-import { fetchWithAuth } from './client';
+import { http } from './client';
 
 const API = '/api';
-const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
 /** step12: what customer-site customers cost the firm in OpenAI (ADMIN only). */
 export interface CostTotals {
@@ -67,13 +66,6 @@ export interface CostRange {
   to?: string;
 }
 
-async function throwOnError(res: Response, fallback = 'Request failed') {
-  if (res.ok) return;
-  const body = (await res.json().catch(() => ({}))) as { message?: string | string[] };
-  const message = Array.isArray(body.message) ? body.message.join(', ') : body.message;
-  throw new Error(message ?? fallback);
-}
-
 const query = (r: CostRange) => {
   const q = new URLSearchParams();
   if (r.from) q.set('from', r.from);
@@ -82,34 +74,34 @@ const query = (r: CostRange) => {
   return s ? `?${s}` : '';
 };
 
-export async function fetchCustomerCost(
+export function fetchCustomerCost(
   token: string,
   customerId: number,
   range: CostRange,
 ): Promise<CustomerCostDetail> {
-  const res = await fetchWithAuth(token, `${API}/ai-costs/customers/${customerId}${query(range)}`);
-  await throwOnError(res, "Could not load this customer's AI costs");
-  return res.json() as Promise<CustomerCostDetail>;
+  return http<CustomerCostDetail>({
+    url: `${API}/ai-costs/customers/${customerId}${query(range)}`,
+    token,
+    errorMessage: "Could not load this customer's AI costs",
+  });
 }
 
-export async function fetchAiModels(token: string): Promise<AiModelPrice[]> {
-  const res = await fetchWithAuth(token, `${API}/ai-costs/models`);
-  await throwOnError(res, 'Could not load model prices');
-  return res.json() as Promise<AiModelPrice[]>;
+export function fetchAiModels(token: string): Promise<AiModelPrice[]> {
+  return http<AiModelPrice[]>({ url: `${API}/ai-costs/models`, token, errorMessage: 'Could not load model prices' });
 }
 
-export async function updateAiModelPrice(
+export function updateAiModelPrice(
   token: string,
   id: number,
   input: AiModelPriceInput,
 ): Promise<AiModelPrice> {
-  const res = await fetchWithAuth(token, `${API}/ai-costs/models/${id}`, {
+  return http<AiModelPrice>({
     method: 'PATCH',
-    headers: JSON_HEADERS,
-    body: JSON.stringify(input),
+    url: `${API}/ai-costs/models/${id}`,
+    data: input,
+    token,
+    errorMessage: 'Could not save the price',
   });
-  await throwOnError(res, 'Could not save the price');
-  return res.json() as Promise<AiModelPrice>;
 }
 
 /** "$1.23", or "$0.0042" for the small amounts one customer's calls add up to. */

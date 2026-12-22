@@ -1,39 +1,10 @@
-import { Bot, ChevronRight, Crown, Pencil, Trash2 } from 'lucide-react';
+import { ChevronRight, Pencil, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { approvalModeLabel, communicationBadge, type Agent } from '@/api/agents';
-import { cn } from '@/lib/utils';
-
-/** A pulsing green dot: the agent's browser is open right now. */
-export function LiveDot({ className }: { className?: string }) {
-  return (
-    <span className={cn('relative flex size-2', className)}>
-      <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-      <span className="relative inline-flex size-2 rounded-full bg-emerald-500" />
-    </span>
-  );
-}
-
-/** The agent's round avatar: a crown for the company manager, a bot for a worker. */
-export function AgentAvatar({ agent, size = 'md' }: { agent: Agent; size?: 'md' | 'lg' }) {
-  const isManager = agent.role === 'MANAGER';
-  const Icon = isManager ? Crown : Bot;
-  return (
-    <span
-      className={cn(
-        'relative flex shrink-0 items-center justify-center rounded-full',
-        size === 'lg' ? 'size-11' : 'size-10',
-        isManager ? 'bg-amber-50 text-amber-600' : 'bg-[#3BBFB4]/15 text-teal-700',
-      )}
-    >
-      <Icon className={size === 'lg' ? 'size-6' : 'size-5'} />
-      {agent.onBrowser && (
-        <LiveDot className="absolute -right-0.5 -top-0.5 ring-2 ring-background rounded-full" />
-      )}
-    </span>
-  );
-}
+import { AgentAvatar } from './AgentAvatar';
+import { LiveDot } from './LiveDot';
 
 /**
  * step11: one agent in the list. The whole card opens it; edit and delete are small icon

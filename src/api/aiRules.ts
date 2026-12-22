@@ -1,6 +1,4 @@
-import { fetchWithAuth } from './client';
-
-const JSON_HEADERS = { 'Content-Type': 'application/json' };
+import { http } from './client';
 
 export type AiRuleStatus = 'PENDING' | 'ACTIVE' | 'REJECTED';
 
@@ -53,55 +51,48 @@ export interface CustomerAi {
   }>;
 }
 
-async function failure(res: Response, fallback: string): Promise<Error> {
-  const body = (await res.json().catch(() => ({}))) as { message?: string | string[] };
-  const message = Array.isArray(body.message) ? body.message.join(', ') : body.message;
-  return new Error(message ?? fallback);
-}
-
-export async function fetchAiRules(token: string, status?: AiRuleStatus): Promise<AiRule[]> {
-  const res = await fetchWithAuth(token, `/api/ai-rules${status ? `?status=${status}` : ''}`, {
-    headers: JSON_HEADERS,
+export function fetchAiRules(token: string, status?: AiRuleStatus): Promise<AiRule[]> {
+  return http({
+    url: `/api/ai-rules${status ? `?status=${status}` : ''}`,
+    token,
+    errorMessage: 'Failed to load the AI rules',
   });
-  if (!res.ok) throw await failure(res, 'Failed to load the AI rules');
-  return res.json() as Promise<AiRule[]>;
 }
 
 export async function fetchAiRulePendingCount(token: string): Promise<number> {
-  const res = await fetchWithAuth(token, '/api/ai-rules/pending-count', { headers: JSON_HEADERS });
-  if (!res.ok) throw await failure(res, 'Failed to count the AI rules');
-  return ((await res.json()) as { count: number }).count;
+  const body = await http<{ count: number }>({
+    url: '/api/ai-rules/pending-count',
+    token,
+    errorMessage: 'Failed to count the AI rules',
+  });
+  return body.count;
 }
 
-export async function updateAiRule(
+export function updateAiRule(
   token: string,
   id: number,
   data: { text?: string; status?: 'ACTIVE' | 'REJECTED' },
 ): Promise<AiRule> {
-  const res = await fetchWithAuth(token, `/api/ai-rules/${id}`, {
-    method: 'PATCH',
-    headers: JSON_HEADERS,
-    body: JSON.stringify(data),
-  });
-  if (!res.ok) throw await failure(res, 'Failed to save the rule');
-  return res.json() as Promise<AiRule>;
+  return http({ method: 'PATCH', url: `/api/ai-rules/${id}`, data, token, errorMessage: 'Failed to save the rule' });
 }
 
 export async function deleteAiRule(token: string, id: number): Promise<void> {
-  const res = await fetchWithAuth(token, `/api/ai-rules/${id}`, { method: 'DELETE', headers: JSON_HEADERS });
-  if (!res.ok) throw await failure(res, 'Failed to delete the rule');
+  await http({ method: 'DELETE', url: `/api/ai-rules/${id}`, token, errorMessage: 'Failed to delete the rule' });
 }
 
-export async function fetchCustomerAi(token: string, customerId: number): Promise<CustomerAi> {
-  const res = await fetchWithAuth(token, `/api/customers/${customerId}/ai`, { headers: JSON_HEADERS });
-  if (!res.ok) throw await failure(res, 'Failed to load the AI assistant history');
-  return res.json() as Promise<CustomerAi>;
+export function fetchCustomerAi(token: string, customerId: number): Promise<CustomerAi> {
+  return http({
+    url: `/api/customers/${customerId}/ai`,
+    token,
+    errorMessage: 'Failed to load the AI assistant history',
+  });
 }
 
 export async function deleteCustomerAiRule(token: string, customerId: number, ruleId: number): Promise<void> {
-  const res = await fetchWithAuth(token, `/api/customers/${customerId}/ai-rules/${ruleId}`, {
+  await http({
     method: 'DELETE',
-    headers: JSON_HEADERS,
+    url: `/api/customers/${customerId}/ai-rules/${ruleId}`,
+    token,
+    errorMessage: 'Failed to delete the rule',
   });
-  if (!res.ok) throw await failure(res, 'Failed to delete the rule');
 }

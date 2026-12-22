@@ -1,4 +1,4 @@
-import type { PolishBudget } from '../PolishPanel';
+import type { PolishBudget } from '../polish-utils';
 
 /**
  * Length budgets and thread context for polishing a TEXT-channel draft.

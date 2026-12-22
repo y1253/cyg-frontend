@@ -19,7 +19,8 @@ export interface NumberPurchase {
   error: unknown;
   reset: () => void;
 }
-import { useAttachNumber, useSearchAvailableNumbers } from '@/hooks/usePhoneNumber';
+import { useAttachNumber } from '@/hooks/phone/useAttachNumber';
+import { useSearchAvailableNumbers } from '@/hooks/phone/useSearchAvailableNumbers';
 import { emptyResultMessage } from './connect-number-message';
 
 function errorText(error: unknown): string {

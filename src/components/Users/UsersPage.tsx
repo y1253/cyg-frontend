@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Search } from 'lucide-react';
-import { useUsers } from '../../hooks/useUsers';
-import { useDeleteUser } from '../../hooks/useDeleteUser';
-import { useForceLogout } from '../../hooks/useForceLogout';
+import { useUsers } from '@/hooks/users/useUsers';
+import { useDeleteUser } from '@/hooks/users/useDeleteUser';
+import { useForceLogout } from '@/hooks/users/useForceLogout';
 import { useAuth } from '../../context/AuthContext';
 import { roleLabel, type AppUser } from '../../api/users';
-import { useRoles } from '../../hooks/useRoles';
+import { useRoles } from '@/hooks/users/useRoles';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {

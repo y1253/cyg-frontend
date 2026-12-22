@@ -1,6 +1,4 @@
-import { fetchWithAuth } from './client';
-
-const JSON_HEADERS = { 'Content-Type': 'application/json' };
+import { http } from './client';
 
 export type FeatureStatus = 'OPEN' | 'VIEWED' | 'PLANNED' | 'DONE' | 'DECLINED';
 export const FEATURE_STATUSES: FeatureStatus[] = ['OPEN', 'VIEWED', 'PLANNED', 'DONE', 'DECLINED'];
@@ -133,13 +131,7 @@ export function sessionVideoUrl(token: string, sessionId: number): string {
   return `/api/feature-requests/sessions/${sessionId}/video?token=${encodeURIComponent(token)}`;
 }
 
-async function failure(res: Response, fallback: string): Promise<Error> {
-  const body = (await res.json().catch(() => ({}))) as { message?: string | string[] };
-  const message = Array.isArray(body.message) ? body.message.join(', ') : body.message;
-  return new Error(message ?? fallback);
-}
-
-export async function fetchFeatureRequests(
+export function fetchFeatureRequests(
   token: string,
   status?: FeatureStatus,
   type?: FeatureType,
@@ -150,73 +142,76 @@ export async function fetchFeatureRequests(
   if (type) params.set('type', type);
   if (sort) params.set('sort', sort);
   const qs = params.size ? `?${params}` : '';
-  const res = await fetchWithAuth(token, `/api/feature-requests${qs}`, { headers: JSON_HEADERS });
-  if (!res.ok) throw await failure(res, 'Failed to load the feature requests');
-  return res.json() as Promise<FeatureRequest[]>;
+  return http<FeatureRequest[]>({
+    url: `/api/feature-requests${qs}`,
+    token,
+    errorMessage: 'Failed to load the feature requests',
+  });
 }
 
 export async function fetchFeatureRequestOpenCount(token: string): Promise<number> {
-  const res = await fetchWithAuth(token, '/api/feature-requests/open-count', { headers: JSON_HEADERS });
-  if (!res.ok) throw await failure(res, 'Failed to load the count');
-  return ((await res.json()) as { count: number }).count;
+  const res = await http<{ count: number }>({
+    url: '/api/feature-requests/open-count',
+    token,
+    errorMessage: 'Failed to load the count',
+  });
+  return res.count;
 }
 
-export async function updateFeatureRequest(
+export function updateFeatureRequest(
   token: string,
   id: number,
   data: { status?: FeatureStatus; staffNote?: string; type?: FeatureType },
 ): Promise<FeatureRequest> {
-  const res = await fetchWithAuth(token, `/api/feature-requests/${id}`, {
+  return http<FeatureRequest>({
     method: 'PATCH',
-    headers: JSON_HEADERS,
-    body: JSON.stringify(data),
+    url: `/api/feature-requests/${id}`,
+    data,
+    token,
+    errorMessage: 'Failed to save the request',
   });
-  if (!res.ok) throw await failure(res, 'Failed to save the request');
-  return res.json() as Promise<FeatureRequest>;
 }
 
 /** step8 (2026-12-20): a comment from the team; answers the whole request. */
-export async function addRequestComment(token: string, id: number, text: string): Promise<FeatureRequest> {
-  const res = await fetchWithAuth(token, `/api/feature-requests/${id}/comments`, {
+export function addRequestComment(token: string, id: number, text: string): Promise<FeatureRequest> {
+  return http<FeatureRequest>({
     method: 'POST',
-    headers: JSON_HEADERS,
-    body: JSON.stringify({ text }),
+    url: `/api/feature-requests/${id}/comments`,
+    data: { text },
+    token,
+    errorMessage: 'Failed to add the comment',
   });
-  if (!res.ok) throw await failure(res, 'Failed to add the comment');
-  return res.json() as Promise<FeatureRequest>;
 }
 
-export async function removeRequestComment(token: string, id: number, commentId: number): Promise<FeatureRequest> {
-  const res = await fetchWithAuth(token, `/api/feature-requests/${id}/comments/${commentId}`, {
+export function removeRequestComment(token: string, id: number, commentId: number): Promise<FeatureRequest> {
+  return http<FeatureRequest>({
     method: 'DELETE',
-    headers: JSON_HEADERS,
+    url: `/api/feature-requests/${id}/comments/${commentId}`,
+    token,
+    errorMessage: 'Failed to remove the comment',
   });
-  if (!res.ok) throw await failure(res, 'Failed to remove the comment');
-  return res.json() as Promise<FeatureRequest>;
 }
 
-export async function fetchRequestQueue(token: string): Promise<QueueEntry[]> {
-  const res = await fetchWithAuth(token, '/api/feature-requests/queue', { headers: JSON_HEADERS });
-  if (!res.ok) throw await failure(res, 'Failed to load the queue');
-  return res.json() as Promise<QueueEntry[]>;
+export function fetchRequestQueue(token: string): Promise<QueueEntry[]> {
+  return http<QueueEntry[]>({ url: '/api/feature-requests/queue', token, errorMessage: 'Failed to load the queue' });
 }
 
 /** An admin's move: the request keeps this spot (1 = first). Answers the whole queue. */
-export async function pinRequest(token: string, requestId: number, position: number): Promise<QueueEntry[]> {
-  const res = await fetchWithAuth(token, `/api/feature-requests/queue/${requestId}/pin`, {
+export function pinRequest(token: string, requestId: number, position: number): Promise<QueueEntry[]> {
+  return http<QueueEntry[]>({
     method: 'PATCH',
-    headers: JSON_HEADERS,
-    body: JSON.stringify({ position }),
+    url: `/api/feature-requests/queue/${requestId}/pin`,
+    data: { position },
+    token,
+    errorMessage: 'Failed to move the request',
   });
-  if (!res.ok) throw await failure(res, 'Failed to move the request');
-  return res.json() as Promise<QueueEntry[]>;
 }
 
-export async function unpinRequest(token: string, requestId: number): Promise<QueueEntry[]> {
-  const res = await fetchWithAuth(token, `/api/feature-requests/queue/${requestId}/pin`, {
+export function unpinRequest(token: string, requestId: number): Promise<QueueEntry[]> {
+  return http<QueueEntry[]>({
     method: 'DELETE',
-    headers: JSON_HEADERS,
+    url: `/api/feature-requests/queue/${requestId}/pin`,
+    token,
+    errorMessage: 'Failed to unpin the request',
   });
-  if (!res.ok) throw await failure(res, 'Failed to unpin the request');
-  return res.json() as Promise<QueueEntry[]>;
 }

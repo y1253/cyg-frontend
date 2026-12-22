@@ -1,4 +1,5 @@
-import { fetchWithAuth } from './client';
+import type { AxiosRequestConfig } from 'axios';
+import { fetchWithAuth, http, isHttpError } from './client';
 import { base, type EmailAttachment } from './gmail';
 
 /**
@@ -82,16 +83,17 @@ export async function createDraft(
   // carries no files. One route means one code path on the server.
   const form = draftForm(payload);
   for (const f of files ?? []) form.append('attachments', f);
-  const res = await fetch(
-    `${base(companyId)}/companies/${companyId}/drafts`,
+  // keepSession: this call always sent its token by hand and never signed out on a 401.
+  return draftCall<DraftRef>(
+    token,
     {
       method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
-      body: form,
+      url: `${base(companyId)}/companies/${companyId}/drafts`,
+      data: form,
+      keepSession: true,
     },
+    'save',
   );
-  if (!res.ok) throw new Error(await draftError(res, 'save'));
-  return res.json() as Promise<DraftRef>;
 }
 
 /**
@@ -112,6 +114,7 @@ export async function updateDraft(
   const url = `${base(companyId)}/companies/${companyId}/drafts/${encodeURIComponent(draftId)}`;
   if (!files) {
     const body = JSON.stringify(payload);
+    // fetch, not axios: `keepalive` must outlive the page (a save fired from `pagehide`).
     const res = await fetchWithAuth(token, url, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -123,18 +126,13 @@ export async function updateDraft(
       // ordinary debounce anyway, and only the last few seconds are at stake.
       ...(body.length < 60000 ? { keepalive: true } : {}),
     });
-    if (!res.ok) throw new Error(await draftError(res, 'save'));
+    if (!res.ok) throw new Error(draftError(await res.json().catch(() => null), 'save'));
     return res.json() as Promise<DraftRef>;
   }
   const form = draftForm({ ...payload, setAttachments: 'true' });
   for (const f of files) form.append('attachments', f);
-  const res = await fetch(url, {
-    method: 'PATCH',
-    headers: { Authorization: `Bearer ${token}` },
-    body: form,
-  });
-  if (!res.ok) throw new Error(await draftError(res, 'save'));
-  return res.json() as Promise<DraftRef>;
+  // keepSession: this call always sent its token by hand and never signed out on a 401.
+  return draftCall<DraftRef>(token, { method: 'PATCH', url, data: form, keepSession: true }, 'save');
 }
 
 /** Scalar fields as multipart parts. Skips absent ones so "unset" stays unset. */
@@ -151,12 +149,11 @@ export async function fetchDraft(
   companyId: number,
   draftId: string,
 ): Promise<DraftDetail> {
-  const res = await fetchWithAuth(
+  return draftCall<DraftDetail>(
     token,
-    `${base(companyId)}/companies/${companyId}/drafts/${encodeURIComponent(draftId)}`,
+    { url: `${base(companyId)}/companies/${companyId}/drafts/${encodeURIComponent(draftId)}` },
+    'open',
   );
-  if (!res.ok) throw new Error(await draftError(res, 'open'));
-  return res.json() as Promise<DraftDetail>;
 }
 
 export async function deleteDraft(
@@ -164,12 +161,14 @@ export async function deleteDraft(
   companyId: number,
   draftId: string,
 ): Promise<void> {
-  const res = await fetchWithAuth(
+  await draftCall(
     token,
-    `${base(companyId)}/companies/${companyId}/drafts/${encodeURIComponent(draftId)}`,
-    { method: 'DELETE' },
+    {
+      method: 'DELETE',
+      url: `${base(companyId)}/companies/${companyId}/drafts/${encodeURIComponent(draftId)}`,
+    },
+    'discard',
   );
-  if (!res.ok) throw new Error(await draftError(res, 'discard'));
 }
 
 /**
@@ -185,22 +184,33 @@ export async function sendDraft(
   companyId: number,
   draftId: string,
 ): Promise<void> {
-  const res = await fetchWithAuth(
+  await draftCall(
     token,
-    `${base(companyId)}/companies/${companyId}/drafts/${encodeURIComponent(draftId)}/send`,
-    { method: 'POST' },
+    {
+      method: 'POST',
+      url: `${base(companyId)}/companies/${companyId}/drafts/${encodeURIComponent(draftId)}/send`,
+    },
+    'send',
   );
-  if (!res.ok) throw new Error(await draftError(res, 'send'));
+}
+
+/** One draft call; a failure answer throws `Error(draftError(body, verb))`. */
+async function draftCall<T>(token: string, config: AxiosRequestConfig, verb: string): Promise<T> {
+  try {
+    return await http<T>({ ...config, token });
+  } catch (e) {
+    if (!isHttpError(e)) throw e;
+    throw new Error(draftError(e.body, verb));
+  }
 }
 
 /** The server's own wording where it has any — it is written for the user. */
-async function draftError(res: Response, verb: string): Promise<string> {
-  try {
-    const body = (await res.json()) as { message?: string | string[] };
+function draftError(errorBody: unknown, verb: string): string {
+  // Non-JSON (a proxy 502, an nginx 413) arrives as null. Fall through to the generic line.
+  const body = (errorBody ?? null) as { message?: string | string[] } | null;
+  if (body && typeof body === 'object') {
     const msg = Array.isArray(body.message) ? body.message[0] : body.message;
     if (msg) return msg;
-  } catch {
-    // Non-JSON (a proxy 502, an nginx 413). Fall through to the generic line.
   }
   return `Couldn't ${verb} the draft. Please try again.`;
 }

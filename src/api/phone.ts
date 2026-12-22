@@ -1,8 +1,14 @@
-import { fetchWithAuth } from './client';
+import { http, isApiStatus, isHttpError } from './client';
 import { markDialedHere } from '@/lib/dialIntent';
 
 const API = '/api';
-const JSON_HEADERS = { 'Content-Type': 'application/json' };
+
+/** `/api/phone/companies/:companyId` — the base of every company-scoped route. */
+const companyUrl = (companyId: number) => `${API}/phone/companies/${companyId}`;
+
+/** `/api/phone/companies/:companyId/calls/:callSid` — the base of every per-call route. */
+const callUrl = (companyId: number, callSid: string) =>
+  `${companyUrl(companyId)}/calls/${encodeURIComponent(callSid)}`;
 
 /** The SignalWire number attached to a company (the active SupportNumber row). */
 export interface SupportNumber {
@@ -41,28 +47,27 @@ export interface AvailableNumber {
   mms: boolean;
 }
 
-/** Nest's error body, so the server's message reaches the admin verbatim. */
-async function failure(res: Response, fallback: string): Promise<Error> {
-  const body = (await res.json().catch(() => ({}))) as { message?: string | string[] };
-  const message = Array.isArray(body.message) ? body.message.join(', ') : body.message;
-  return new Error(message ?? fallback);
+/** null / a fallback value instead of throwing when the server answers a failure; a network failure still throws. */
+function orOnHttpError<T, F>(request: Promise<T>, fallback: F): Promise<T | F> {
+  return request.catch((e: unknown) => {
+    if (isHttpError(e)) return fallback;
+    throw e;
+  });
 }
 
 /** The company's active support number, or null when none is connected. */
-export async function fetchSupportNumber(
+export function fetchSupportNumber(
   token: string,
   companyId: number,
 ): Promise<SupportNumber | null> {
-  const res = await fetchWithAuth(
-    token,
-    `${API}/phone/companies/${companyId}/number`,
-    { headers: JSON_HEADERS },
-  );
-  if (!res.ok) throw new Error('Failed to fetch support number');
   // The endpoint returns literal `null` when nothing is connected; Nest sends that as
-  // an empty body, which is not valid JSON.
-  const text = await res.text();
-  return text ? (JSON.parse(text) as SupportNumber) : null;
+  // an empty body, which `http()` hands back as null.
+  return http<SupportNumber | null>({
+    url: `${companyUrl(companyId)}/number`,
+    token,
+    errorMessage: 'Failed to fetch support number',
+    serverMessage: false,
+  });
 }
 
 /**
@@ -94,11 +99,11 @@ export async function searchAvailableNumbers(
 ): Promise<NumberSearchResult> {
   const query = new URLSearchParams({ country: params.country });
   if (params.areaCode) query.set('areaCode', params.areaCode);
-  const res = await fetchWithAuth(token, `${API}/phone/available?${query}`, {
-    headers: JSON_HEADERS,
+  const body = await http<unknown>({
+    url: `${API}/phone/available?${query}`,
+    token,
+    errorMessage: 'Failed to search numbers',
   });
-  if (!res.ok) throw await failure(res, 'Failed to search numbers');
-  const body: unknown = await res.json();
 
   /**
    * ⚠️ Tolerates the OLD bare-array shape for one release.
@@ -124,26 +129,18 @@ export async function searchAvailableNumbers(
 }
 
 /** Buys the number and attaches it. Irreversible and billable. */
-export async function attachSupportNumber(
+export function attachSupportNumber(
   token: string,
   companyId: number,
   data: { phoneNumber: string; region?: string | null; country?: string },
 ): Promise<SupportNumber> {
-  const res = await fetchWithAuth(
+  return http<SupportNumber>({
+    method: 'POST',
+    url: `${companyUrl(companyId)}/number`,
+    data: { phoneNumber: data.phoneNumber, ...(data.region ? { region: data.region } : {}), ...(data.country ? { country: data.country } : {}), },
     token,
-    `${API}/phone/companies/${companyId}/number`,
-    {
-      method: 'POST',
-      headers: JSON_HEADERS,
-      body: JSON.stringify({
-        phoneNumber: data.phoneNumber,
-        ...(data.region ? { region: data.region } : {}),
-        ...(data.country ? { country: data.country } : {}),
-      }),
-    },
-  );
-  if (!res.ok) throw await failure(res, 'Failed to connect the number');
-  return res.json() as Promise<SupportNumber>;
+    errorMessage: 'Failed to connect the number',
+  });
 }
 
 /**
@@ -171,29 +168,29 @@ export async function releaseSupportNumber(
   companyId: number,
   deferIfLocked = false,
 ): Promise<void> {
-  const res = await fetchWithAuth(
-    token,
-    `${API}/phone/companies/${companyId}/number${deferIfLocked ? '?deferIfLocked=true' : ''}`,
-    { method: 'DELETE', headers: JSON_HEADERS },
-  );
-  if (res.ok) return;
-  if (res.status === 409) {
-    const body = (await res
-      .clone()
-      .json()
-      .catch(() => ({}))) as {
-      code?: string;
-      releasableAt?: string;
-      message?: string;
-    };
-    if (body.code === 'RELEASE_LOCKED' && body.releasableAt) {
-      throw new ReleaseLockedError(
-        body.message ?? 'SignalWire cannot release this number yet',
-        body.releasableAt,
-      );
+  try {
+    await http<unknown>({
+      method: 'DELETE',
+      url: `${companyUrl(companyId)}/number${deferIfLocked ? '?deferIfLocked=true' : ''}`,
+      token,
+      errorMessage: 'Failed to disconnect the number',
+    });
+  } catch (e) {
+    if (isApiStatus(e, 409)) {
+      const body = (e.body ?? {}) as {
+        code?: string;
+        releasableAt?: string;
+        message?: string;
+      };
+      if (body.code === 'RELEASE_LOCKED' && body.releasableAt) {
+        throw new ReleaseLockedError(
+          body.message ?? 'SignalWire cannot release this number yet',
+          body.releasableAt,
+        );
+      }
     }
+    throw e;
   }
-  throw await failure(res, 'Failed to disconnect the number');
 }
 
 /** Softphone credentials for the signed-in user. */
@@ -211,14 +208,14 @@ export interface SipCredentials {
  * any SignalWire API, so a credential per user would need a manual dashboard entry per
  * user. The endpoint is per-caller so that changing that later touches only the server.
  */
-export async function fetchSipCredentials(
+export function fetchSipCredentials(
   token: string,
 ): Promise<SipCredentials> {
-  const res = await fetchWithAuth(token, `${API}/phone/sip-credentials`, {
-    headers: JSON_HEADERS,
+  return http<SipCredentials>({
+    url: `${API}/phone/sip-credentials`,
+    token,
+    errorMessage: 'Softphone is not available',
   });
-  if (!res.ok) throw await failure(res, 'Softphone is not available');
-  return res.json() as Promise<SipCredentials>;
 }
 
 /** SSE endpoint carrying incoming-call events. EventSource cannot send headers. */
@@ -234,15 +231,16 @@ export function phoneEventsUrl(token: string): string {
  * happens), so the client fetches this when an INVITE arrives rather than waiting for
  * a push that may never land.
  */
-export async function fetchPendingCall(
+export function fetchPendingCall(
   token: string,
 ): Promise<(IncomingCallPayload & { type: string }) | null> {
-  const res = await fetchWithAuth(token, `${API}/phone/pending-call`, {
-    headers: JSON_HEADERS,
-  });
-  if (!res.ok) return null;
-  const text = await res.text();
-  return text ? (JSON.parse(text) as IncomingCallPayload & { type: string }) : null;
+  return orOnHttpError(
+    http<(IncomingCallPayload & { type: string }) | null>({
+      url: `${API}/phone/pending-call`,
+      token,
+    }),
+    null,
+  );
 }
 
 /**
@@ -260,27 +258,24 @@ export async function fetchPendingCalls(
   token: string,
 ): Promise<(IncomingCallPayload & { type: string })[]> {
   try {
-    const res = await fetchWithAuth(token, `${API}/phone/pending-calls`, {
-      headers: JSON_HEADERS,
-    });
-    // Every failure below still returns [] — a poll that cannot answer must never break
-    // the INVITE path — but it now SAYS so. Until this line, a 401, a 404, an empty body
-    // and a genuine "no event yet" were indistinguishable in the console, which made a
-    // caller who never learned about their own call impossible to tell apart from one
-    // whose event simply had not been written yet.
-    if (!res.ok) {
-      console.warn('[softphone] pending-calls failed', res.status);
-      return [];
-    }
-    const text = await res.text();
-    if (!text) return [];
-    const parsed: unknown = JSON.parse(text);
+    const parsed = await http<unknown>({ url: `${API}/phone/pending-calls`, token });
+    // An empty body comes back as null.
+    if (parsed === null) return [];
     if (!Array.isArray(parsed)) {
       console.warn('[softphone] pending-calls returned a non-array');
       return [];
     }
     return parsed as (IncomingCallPayload & { type: string })[];
   } catch (err) {
+    // Every failure here still returns [] — a poll that cannot answer must never break
+    // the INVITE path — but it now SAYS so. Until this line, a 401, a 404, an empty body
+    // and a genuine "no event yet" were indistinguishable in the console, which made a
+    // caller who never learned about their own call impossible to tell apart from one
+    // whose event simply had not been written yet.
+    if (isHttpError(err)) {
+      console.warn('[softphone] pending-calls failed', err.status);
+      return [];
+    }
     console.warn('[softphone] pending-calls threw', err);
     return [];
   }
@@ -300,10 +295,11 @@ export function reportPairing(
     headers?: string;
   },
 ): void {
-  void fetchWithAuth(token, `${API}/phone/softphone-log`, {
+  void http<unknown>({
     method: 'POST',
-    headers: JSON_HEADERS,
-    body: JSON.stringify(body),
+    url: `${API}/phone/softphone-log`,
+    token,
+    data: body,
   }).catch(() => undefined);
 }
 
@@ -528,7 +524,7 @@ export interface CallRecordingsResult {
 }
 
 /** One page of the company's calls + SMS, newest first. */
-export async function fetchPhoneTimeline(
+export function fetchPhoneTimeline(
   token: string,
   companyId: number,
   before?: string,
@@ -536,17 +532,15 @@ export async function fetchPhoneTimeline(
 ): Promise<PhoneTimelineResult> {
   const params = new URLSearchParams({ limit: String(limit) });
   if (before) params.set('before', before);
-  const res = await fetchWithAuth(
+  return http<PhoneTimelineResult>({
+    url: `${companyUrl(companyId)}/timeline?${params.toString()}`,
     token,
-    `${API}/phone/companies/${companyId}/timeline?${params.toString()}`,
-    { headers: JSON_HEADERS },
-  );
-  if (!res.ok) throw await failure(res, 'Failed to load calls and messages');
-  return res.json() as Promise<PhoneTimelineResult>;
+    errorMessage: 'Failed to load calls and messages',
+  });
 }
 
 /** One page of the SMS conversation with one number (the newest, or before `before`), oldest first. */
-export async function fetchSmsThread(
+export function fetchSmsThread(
   token: string,
   companyId: number,
   peer: string,
@@ -554,13 +548,11 @@ export async function fetchSmsThread(
 ): Promise<SmsThreadResult> {
   const params = new URLSearchParams({ peer });
   if (before) params.set('before', before);
-  const res = await fetchWithAuth(
+  return http<SmsThreadResult>({
+    url: `${companyUrl(companyId)}/sms-thread?${params.toString()}`,
     token,
-    `${API}/phone/companies/${companyId}/sms-thread?${params.toString()}`,
-    { headers: JSON_HEADERS },
-  );
-  if (!res.ok) throw await failure(res, 'Failed to load the conversation');
-  return res.json() as Promise<SmsThreadResult>;
+    errorMessage: 'Failed to load the conversation',
+  });
 }
 
 /**
@@ -570,7 +562,7 @@ export async function fetchSmsThread(
  * route is multipart regardless. Note NO `Content-Type` header — the browser has to set it
  * itself so the multipart boundary is included.
  */
-export async function sendSms(
+export function sendSms(
   token: string,
   companyId: number,
   to: string,
@@ -582,13 +574,13 @@ export async function sendSms(
   form.set('body', body);
   for (const file of attachments) form.append('attachments', file, file.name);
 
-  const res = await fetchWithAuth(
+  return http<SmsItem>({
+    method: 'POST',
+    url: `${companyUrl(companyId)}/sms`,
+    data: form,
     token,
-    `${API}/phone/companies/${companyId}/sms`,
-    { method: 'POST', body: form },
-  );
-  if (!res.ok) throw await failure(res, 'Failed to send the message');
-  return res.json() as Promise<SmsItem>;
+    errorMessage: 'Failed to send the message',
+  });
 }
 
 /**
@@ -603,18 +595,17 @@ export async function sendSms(
  * ⚠️ Call this BEFORE hanging up. The server finds the child leg by asking SignalWire which
  * legs are live, and after the BYE there are none.
  */
-export async function completeCall(
+export function completeCall(
   token: string,
   companyId: number,
   sid: string,
 ): Promise<{ itemId: string }> {
-  const res = await fetchWithAuth(
+  return http<{ itemId: string }>({
+    method: 'POST',
+    url: `${callUrl(companyId, sid)}/complete`,
     token,
-    `${API}/phone/companies/${companyId}/calls/${encodeURIComponent(sid)}/complete`,
-    { method: 'POST' },
-  );
-  if (!res.ok) throw await failure(res, 'Failed to mark the call complete');
-  return res.json() as Promise<{ itemId: string }>;
+    errorMessage: 'Failed to mark the call complete',
+  });
 }
 
 /**
@@ -622,7 +613,7 @@ export async function completeCall(
  * number as caller ID — so the softphone overlay takes over from here exactly as it
  * does for an inbound call.
  */
-export async function startCall(
+export function startCall(
   token: string,
   companyId: number,
   to: string,
@@ -630,17 +621,13 @@ export async function startCall(
   // BEFORE the request, not after it resolves: SignalWire forks our leg the moment the
   // POST is accepted, so the INVITE can beat the response back. See `dialIntent.ts`.
   markDialedHere();
-  const res = await fetchWithAuth(
+  return http<{ callSid: string; to: string; companyName: string }>({
+    method: 'POST',
+    url: `${companyUrl(companyId)}/calls`,
+    data: { to },
     token,
-    `${API}/phone/companies/${companyId}/calls`,
-    { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ to }) },
-  );
-  if (!res.ok) throw await failure(res, 'Failed to start the call');
-  return res.json() as Promise<{
-    callSid: string;
-    to: string;
-    companyName: string;
-  }>;
+    errorMessage: 'Failed to start the call',
+  });
 }
 
 /**
@@ -650,7 +637,7 @@ export async function startCall(
  * ran on, which for an OUTBOUND call is the parent — not the sid of the row on screen.
  * Omitting it shows "no summary" on every outbound call.
  */
-export async function fetchCallRecordings(
+export function fetchCallRecordings(
   token: string,
   companyId: number,
   sid: string,
@@ -659,13 +646,11 @@ export async function fetchCallRecordings(
   const qs = parentCallSid
     ? `?parentCallSid=${encodeURIComponent(parentCallSid)}`
     : '';
-  const res = await fetchWithAuth(
+  return http<CallRecordingsResult>({
+    url: `${callUrl(companyId, sid)}/recordings${qs}`,
     token,
-    `${API}/phone/companies/${companyId}/calls/${encodeURIComponent(sid)}/recordings${qs}`,
-    { headers: JSON_HEADERS },
-  );
-  if (!res.ok) throw await failure(res, 'Failed to load the recording');
-  return res.json() as Promise<CallRecordingsResult>;
+    errorMessage: 'Failed to load the recording',
+  });
 }
 
 export interface PhoneCounts {
@@ -676,17 +661,14 @@ export interface PhoneCounts {
 }
 
 /** Unread / uncompleted / missed phone counts for this company's folder badges. */
-export async function fetchPhoneCounts(
+export function fetchPhoneCounts(
   token: string,
   companyId: number,
 ): Promise<PhoneCounts> {
-  const res = await fetchWithAuth(
-    token,
-    `${API}/phone/companies/${companyId}/counts`,
-    { headers: JSON_HEADERS },
+  return orOnHttpError(
+    http<PhoneCounts>({ url: `${companyUrl(companyId)}/counts`, token }),
+    { unread: 0, uncompleted: 0, missedUnread: 0 },
   );
-  if (!res.ok) return { unread: 0, uncompleted: 0, missedUnread: 0 };
-  return res.json() as Promise<PhoneCounts>;
 }
 
 /**
@@ -712,18 +694,14 @@ export function recordingUrl(recording: CallRecording): string {
  * which is empty for an admin the call was not routed to — even though their browser is
  * holding the INVITE and could answer it.
  */
-export async function fetchRingingCall(
+export function fetchRingingCall(
   token: string,
   companyId: number,
 ): Promise<IncomingCallPayload | null> {
-  const res = await fetchWithAuth(
-    token,
-    `${API}/phone/companies/${companyId}/ringing`,
-    { headers: JSON_HEADERS },
+  return orOnHttpError(
+    http<IncomingCallPayload | null>({ url: `${companyUrl(companyId)}/ringing`, token }),
+    null,
   );
-  if (!res.ok) return null;
-  const text = await res.text();
-  return text ? (JSON.parse(text) as IncomingCallPayload) : null;
 }
 
 /**
@@ -749,18 +727,14 @@ export interface ActiveCall {
   elapsedSec: number;
 }
 
-export async function fetchActiveCall(
+export function fetchActiveCall(
   token: string,
   companyId: number,
 ): Promise<ActiveCall | null> {
-  const res = await fetchWithAuth(
-    token,
-    `${API}/phone/companies/${companyId}/active-call`,
-    { headers: JSON_HEADERS },
+  return orOnHttpError(
+    http<ActiveCall | null>({ url: `${companyUrl(companyId)}/active-call`, token }),
+    null,
   );
-  if (!res.ok) return null;
-  const text = await res.text();
-  return text ? (JSON.parse(text) as ActiveCall) : null;
 }
 
 /**
@@ -772,10 +746,10 @@ export async function reportCallAnswered(
   companyId: number,
   callSid: string,
 ): Promise<void> {
-  await fetchWithAuth(
-    token,
-    `${API}/phone/companies/${companyId}/calls/${encodeURIComponent(callSid)}/answered`,
-    { method: 'POST', headers: JSON_HEADERS },
+  // A failure status is ignored (as `fetch` did); only a network failure rejects.
+  await orOnHttpError(
+    http<unknown>({ method: 'POST', url: `${callUrl(companyId, callSid)}/answered`, token }),
+    undefined,
   );
 }
 
@@ -788,12 +762,13 @@ export async function markPhoneItem(
   itemId: string,
   action: PhoneStateAction,
 ): Promise<void> {
-  const res = await fetchWithAuth(
+  await http<unknown>({
+    method: 'PATCH',
+    url: `${companyUrl(companyId)}/items/${action}`,
+    data: { itemId },
     token,
-    `${API}/phone/companies/${companyId}/items/${action}`,
-    { method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify({ itemId }) },
-  );
-  if (!res.ok) throw await failure(res, `Failed to mark ${action}`);
+    errorMessage: `Failed to mark ${action}`,
+  });
 }
 
 // ─── Hold ────────────────────────────────────────────────────────────────────
@@ -804,17 +779,15 @@ export interface HoldAudio {
   name?: string;
 }
 
-export async function fetchHoldAudio(
+export function fetchHoldAudio(
   token: string,
   companyId: number,
 ): Promise<HoldAudio> {
-  const res = await fetchWithAuth(
+  return http<HoldAudio>({
+    url: `${companyUrl(companyId)}/hold-audio`,
     token,
-    `${API}/phone/companies/${companyId}/hold-audio`,
-    { method: 'GET' },
-  );
-  if (!res.ok) throw await failure(res, 'Failed to load the hold music');
-  return res.json() as Promise<HoldAudio>;
+    errorMessage: 'Failed to load the hold music',
+  });
 }
 
 /**
@@ -841,13 +814,11 @@ export async function setCallHold(
   held: boolean,
 ): Promise<void> {
   try {
-    await fetchWithAuth(
+    await http<unknown>({
+      method: 'POST',
+      url: `${callUrl(companyId, callSid)}/${held ? 'hold' : 'resume'}`,
       token,
-      `${API}/phone/companies/${companyId}/calls/${encodeURIComponent(callSid)}/${
-        held ? 'hold' : 'resume'
-      }`,
-      { method: 'POST' },
-    );
+    });
   } catch {
     /* best effort — see the docblock */
   }
@@ -865,20 +836,17 @@ export async function setCallHold(
  * hold the `<Dial>` open until its timeout and the caller would go on ringing. The server
  * redirects the leg, which ends it for everyone.
  */
-export async function declineCall(
+export function declineCall(
   token: string,
   companyId: number,
   callSid: string,
 ): Promise<{ voicemail: boolean }> {
-  const res = await fetchWithAuth(
+  return http<{ voicemail: boolean }>({
+    method: 'POST',
+    url: `${callUrl(companyId, callSid)}/decline`,
     token,
-    `${API}/phone/companies/${companyId}/calls/${encodeURIComponent(
-      callSid,
-    )}/decline`,
-    { method: 'POST', headers: JSON_HEADERS },
-  );
-  if (!res.ok) throw await failure(res, 'Could not decline the call');
-  return (await res.json()) as { voicemail: boolean };
+    errorMessage: 'Could not decline the call',
+  });
 }
 
 /**
@@ -920,13 +888,12 @@ export function hangUpCallOnUnload(
   callSid: string,
 ): void {
   try {
+    // fetch, not axios: `keepalive` must outlive the unloading page.
     void fetch(
-      `${API}/phone/companies/${companyId}/calls/${encodeURIComponent(
-        callSid,
-      )}/hangup`,
+      `${callUrl(companyId, callSid)}/hangup`,
       {
         method: 'POST',
-        headers: { ...JSON_HEADERS, Authorization: `Bearer ${token}` },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         keepalive: true,
       },
     ).catch(() => undefined);
@@ -941,19 +908,16 @@ export async function hangUpCall(
   callSid: string,
 ): Promise<{ ended: string[] } | null> {
   try {
-    const res = await fetchWithAuth(
+    return await http<{ ended: string[] } | null>({
+      method: 'POST',
+      url: `${callUrl(companyId, callSid)}/hangup`,
       token,
-      `${API}/phone/companies/${companyId}/calls/${encodeURIComponent(
-        callSid,
-      )}/hangup`,
-      { method: 'POST', headers: JSON_HEADERS },
-    );
-    if (!res.ok) {
-      console.warn('[softphone] server hangup failed', res.status);
+    });
+  } catch (err) {
+    if (isHttpError(err)) {
+      console.warn('[softphone] server hangup failed', err.status);
       return null;
     }
-    return (await res.json()) as { ended: string[] };
-  } catch (err) {
     console.warn('[softphone] server hangup threw', err);
     return null;
   }
@@ -969,23 +933,19 @@ export async function hangUpCall(
  * is cosmetic; a transfer that silently failed leaves the agent believing the client was
  * handed over when they are still sitting on the line.
  */
-export async function transferCallBlind(
+export function transferCallBlind(
   token: string,
   companyId: number,
   callSid: string,
   targetUserId: number,
 ): Promise<TransferResult> {
-  const res = await fetchWithAuth(
+  return http<TransferResult>({
+    method: 'POST',
+    url: `${callUrl(companyId, callSid)}/transfer/blind`,
+    data: { targetUserId },
     token,
-    `${API}/phone/companies/${companyId}/calls/${encodeURIComponent(callSid)}/transfer/blind`,
-    {
-      method: 'POST',
-      headers: JSON_HEADERS,
-      body: JSON.stringify({ targetUserId }),
-    },
-  );
-  if (!res.ok) throw await failure(res, 'Could not transfer the call');
-  return res.json() as Promise<TransferResult>;
+    errorMessage: 'Could not transfer the call',
+  });
 }
 
 /**
@@ -1015,17 +975,16 @@ export interface TransferStatus {
  * returned. Every guard in the phone module runs on the root and leg sids are derived
  * server-side; which leg this actually inspects is remembered there.
  */
-export async function fetchTransferStatus(
+export function fetchTransferStatus(
   token: string,
   companyId: number,
   callSid: string,
 ): Promise<TransferStatus> {
-  const res = await fetchWithAuth(
+  return http<TransferStatus>({
+    url: `${callUrl(companyId, callSid)}/transfer-status`,
     token,
-    `${API}/phone/companies/${companyId}/calls/${encodeURIComponent(callSid)}/transfer-status`,
-  );
-  if (!res.ok) throw await failure(res, 'Could not check the transfer');
-  return res.json() as Promise<TransferStatus>;
+    errorMessage: 'Could not check the transfer',
+  });
 }
 
 export interface Presence {
@@ -1043,10 +1002,8 @@ export interface Presence {
  * tempting to trust: a colleague with the app closed is simply absent, and looks exactly
  * like one whose heartbeat is a second late. Render it, never gate on it.
  */
-export async function fetchPresence(token: string): Promise<Presence> {
-  const res = await fetchWithAuth(token, `${API}/phone/presence`);
-  if (!res.ok) throw await failure(res, 'Failed to load who is available');
-  return res.json() as Promise<Presence>;
+export function fetchPresence(token: string): Promise<Presence> {
+  return http<Presence>({ url: `${API}/phone/presence`, token, errorMessage: 'Failed to load who is available' });
 }
 
 /**
@@ -1060,10 +1017,11 @@ export async function postPresence(
   token: string,
   busy: boolean,
 ): Promise<void> {
-  await fetchWithAuth(token, `${API}/phone/presence`, {
+  await http<unknown>({
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ busy }),
+    url: `${API}/phone/presence`,
+    token,
+    data: { busy },
   }).catch(() => undefined);
 }
 
@@ -1081,6 +1039,7 @@ export async function postPresence(
  */
 export function clearPresence(token: string): void {
   try {
+    // fetch, not axios: `keepalive` must outlive the sign-out navigation.
     void fetch(`${API}/phone/presence`, {
       method: 'DELETE',
       headers: { Authorization: `Bearer ${token}` },
@@ -1131,7 +1090,7 @@ export type AddCallTarget =
   | { contactId: number };
 
 const conferenceUrl = (companyId: number, callSid: string, op: string) =>
-  `${API}/phone/companies/${companyId}/calls/${encodeURIComponent(callSid)}/conference/${op}`;
+  `${callUrl(companyId, callSid)}/conference/${op}`;
 
 /**
  * Every conference action THROWS on failure, following `transferCallBlind`'s rule and
@@ -1143,7 +1102,7 @@ const conferenceUrl = (companyId: number, callSid: string, op: string) =>
  *
  * ⚠️ `callSid` is always the ROOT sid (`info.callSid`).
  */
-async function conferenceAction(
+function conferenceAction(
   token: string,
   companyId: number,
   callSid: string,
@@ -1151,13 +1110,13 @@ async function conferenceAction(
   body: Record<string, unknown> | undefined,
   fallback: string,
 ): Promise<ConferenceStatus> {
-  const res = await fetchWithAuth(token, conferenceUrl(companyId, callSid, op), {
+  return http<ConferenceStatus>({
     method: 'POST',
-    headers: JSON_HEADERS,
-    body: JSON.stringify(body ?? {}),
+    url: conferenceUrl(companyId, callSid, op),
+    data: body ?? {},
+    token,
+    errorMessage: fallback,
   });
-  if (!res.ok) throw await failure(res, fallback);
-  return res.json() as Promise<ConferenceStatus>;
 }
 
 export function addCallToConference(
@@ -1240,17 +1199,16 @@ export function dropConferenceParty(
 }
 
 /** Polled while a conference is live. `callSid` is the ROOT sid. */
-export async function fetchConferenceStatus(
+export function fetchConferenceStatus(
   token: string,
   companyId: number,
   callSid: string,
 ): Promise<ConferenceStatus> {
-  const res = await fetchWithAuth(
+  return http<ConferenceStatus>({
+    url: `${callUrl(companyId, callSid)}/conference-status`,
     token,
-    `${API}/phone/companies/${companyId}/calls/${encodeURIComponent(callSid)}/conference-status`,
-  );
-  if (!res.ok) throw await failure(res, 'Could not check the call');
-  return res.json() as Promise<ConferenceStatus>;
+    errorMessage: 'Could not check the call',
+  });
 }
 
 /**
@@ -1263,23 +1221,17 @@ export async function fetchConferenceStatus(
  * Throws, like `declineCall`: if the text cannot be sent the call is deliberately left
  * ringing, so the agent can still answer it — and they need to be told why.
  */
-export async function declineWithText(
+export function declineWithText(
   token: string,
   companyId: number,
   callSid: string,
   index: number,
 ): Promise<{ voicemail: boolean; texted: boolean }> {
-  const res = await fetchWithAuth(
+  return http<{ voicemail: boolean; texted: boolean }>({
+    method: 'POST',
+    url: `${callUrl(companyId, callSid)}/decline-with-text`,
+    data: { index },
     token,
-    `${API}/phone/companies/${companyId}/calls/${encodeURIComponent(
-      callSid,
-    )}/decline-with-text`,
-    {
-      method: 'POST',
-      headers: JSON_HEADERS,
-      body: JSON.stringify({ index }),
-    },
-  );
-  if (!res.ok) throw await failure(res, 'Could not send that reply');
-  return res.json() as Promise<{ voicemail: boolean; texted: boolean }>;
+    errorMessage: 'Could not send that reply',
+  });
 }

@@ -4,11 +4,11 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { useWhatsAppAccount } from '@/hooks/useWhatsAppAccount';
-import { useWhatsAppConfig } from '@/hooks/useWhatsAppConfig';
-import { useDisconnectWhatsApp } from '@/hooks/useDisconnectWhatsApp';
-import { useGenerateWhatsApp } from '@/hooks/useGenerateWhatsApp';
-import { usePhoneNumber } from '@/hooks/usePhoneNumber';
+import { useWhatsAppAccount } from '@/hooks/whatsapp/useWhatsAppAccount';
+import { useWhatsAppConfig } from '@/hooks/whatsapp/useWhatsAppConfig';
+import { useDisconnectWhatsApp } from '@/hooks/whatsapp/useDisconnectWhatsApp';
+import { useGenerateWhatsApp } from '@/hooks/whatsapp/useGenerateWhatsApp';
+import { usePhoneNumber } from '@/hooks/phone/usePhoneNumber';
 import { NO_SUPPORT_NUMBER, WhatsAppRequestError, isWhatsAppSettingUp } from '@/api/whatsapp';
 import { ConnectNumberDialog } from './ConnectNumberDialog';
 

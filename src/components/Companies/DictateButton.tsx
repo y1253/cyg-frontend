@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Loader2, Mic, Square } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { transcribeDictation } from '@/api/ai';
-import { useAiConfig } from '@/hooks/useAiConfig';
+import { useAiConfig } from '@/hooks/ai/useAiConfig';
 import {
   MAX_RECORDING_SEC,
   MIN_RECORDING_MS,

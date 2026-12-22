@@ -10,27 +10,19 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import type {
-  NamesFull,
-  PayeeEntry,
-  PayeeFilter,
-} from "@/api/customerNames";
-import { useMergeCustomerNames } from "@/hooks/useCustomerNames";
-import { namesFullKey } from "@/hooks/useCustomerNamesFull";
-import { useAdoptPayee, usePayeesPages } from "@/hooks/useCustomerRulesPages";
-import { useInfiniteSentinel } from "@/hooks/useInfiniteSentinel";
+import type { NamesFull, PayeeEntry, PayeeFilter } from "@/api/customerNames";
+import { useMergeCustomerNames } from '@/hooks/customer-rules/useMergeCustomerNames';
+import { namesFullKey } from '@/hooks/customer-rules/customerNamesFull';
+import { useAdoptPayee } from '@/hooks/customer-rules/useAdoptPayee';
+import { usePayeesPages } from '@/hooks/customer-rules/usePayeesPages';
+import { useInfiniteSentinel } from '@/hooks/common/useInfiniteSentinel';
 import { mergePayeesPages } from "@/lib/payees-pages";
 import { pickLabel, pickValue } from "@/lib/name-picks";
 import { usePointerDrag } from "@/lib/pointer-drag";
 import { cn } from "@/lib/utils";
-import { NameEditor } from "./NameEditor";
 import { bodyOf, label, mergeText, refusal, type End } from "./name-merge";
-
-const money = (n: number) =>
-  n.toLocaleString(undefined, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
+import { money } from "./customer-rules/money";
+import { PayeeEntryEditor } from "./customer-rules/PayeeEntryEditor";
 
 const CHIPS: Array<{ key: PayeeFilter; label: string }> = [
   { key: "ALL", label: "All" },
@@ -293,7 +285,7 @@ export function PayeesPanel({
                 </div>
                 {isOpen &&
                   r.entries.map((e) => (
-                    <EntryEditor
+                    <PayeeEntryEditor
                       key={e.kind === "sub" ? `s:${e.sub.id}` : `n:${e.name.name}`}
                       companyId={companyId}
                       entry={e}
@@ -391,50 +383,3 @@ function entryChips(data: NamesFull, e: PayeeEntry): ReactNode {
   );
 }
 
-/** One book entry's editor under its row (titled when the payee stands for several). */
-function EntryEditor({
-  companyId,
-  entry,
-  titled,
-  data,
-  categories,
-  canEdit,
-}: {
-  companyId: number;
-  entry: PayeeEntry;
-  titled: boolean;
-  data: NamesFull;
-  categories: string[];
-  canEdit: boolean;
-}) {
-  return (
-    <div className="border-t border-dashed">
-      {titled && (
-        <p className="bg-muted/40 px-4 pt-2 text-xs font-medium text-muted-foreground">
-          {entry.kind === "sub" ? entry.sub.name : entry.name.name} ·{" "}
-          {entry.kind === "sub" ? entry.sub.category : entry.name.category}
-        </p>
-      )}
-      <NameEditor
-        companyId={companyId}
-        target={
-          entry.kind === "name"
-            ? { kind: "name", name: entry.name }
-            : {
-                kind: "sub",
-                // The flat list serves no parent (nothing here reads it: no "Remove").
-                sub: { ...entry.sub, parent: "" },
-                descriptions: data.names.subDescriptions[entry.sub.id] ?? [],
-                contains: data.names.subContains[entry.sub.id] ?? [],
-                // QuickBooks has no parent to fold back into: no "Remove" here.
-                last: false,
-              }
-        }
-        data={data}
-        categories={categories}
-        canEdit={canEdit}
-        dragDescription={() => null}
-      />
-    </div>
-  );
-}

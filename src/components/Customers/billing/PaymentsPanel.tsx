@@ -1,11 +1,10 @@
 import { useMemo, useState } from 'react';
 import { CalendarDays, DollarSign, Receipt, Tag } from 'lucide-react';
 import { money } from '@/api/customerBilling';
-import { Card, CardContent } from '@/components/ui/card';
 import { SearchInput } from '@/components/ui/SearchInput';
-import { useCustomerPayments } from '@/hooks/useCustomerPayments';
-import { cn } from '@/lib/utils';
+import { useCustomerPayments } from '@/hooks/billing/useCustomerPayments';
 import { PaymentsTable } from './PaymentsTable';
+import { BillingStat } from './BillingStat';
 
 /** ADMIN: every customer payment (paid and free Generates), newest first. */
 export function PaymentsPanel() {
@@ -41,10 +40,10 @@ export function PaymentsPanel() {
   return (
     <div className="grid gap-4">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat icon={<DollarSign size={16} />} label="Total revenue" value={money(data?.totalCents ?? 0, currency)} tone="bg-emerald-50 text-emerald-700" />
-        <Stat icon={<CalendarDays size={16} />} label="This month" value={money(stats.month, currency)} tone="bg-teal-50 text-teal-700" />
-        <Stat icon={<Receipt size={16} />} label="Paid Generates" value={(data?.paidCount ?? 0).toLocaleString()} tone="bg-sky-50 text-sky-700" />
-        <Stat icon={<Tag size={16} />} label="Used a promo code" value={stats.promo.toLocaleString()} tone="bg-violet-50 text-violet-700" />
+        <BillingStat icon={<DollarSign size={16} />} label="Total revenue" value={money(data?.totalCents ?? 0, currency)} tone="bg-emerald-50 text-emerald-700" />
+        <BillingStat icon={<CalendarDays size={16} />} label="This month" value={money(stats.month, currency)} tone="bg-teal-50 text-teal-700" />
+        <BillingStat icon={<Receipt size={16} />} label="Paid Generates" value={(data?.paidCount ?? 0).toLocaleString()} tone="bg-sky-50 text-sky-700" />
+        <BillingStat icon={<Tag size={16} />} label="Used a promo code" value={stats.promo.toLocaleString()} tone="bg-violet-50 text-violet-700" />
       </div>
 
       {payments.length > 0 && (
@@ -68,19 +67,5 @@ export function PaymentsPanel() {
         )}
       </div>
     </div>
-  );
-}
-
-function Stat({ icon, label, value, tone }: { icon: React.ReactNode; label: string; value: string; tone: string }) {
-  return (
-    <Card className="py-0">
-      <CardContent className="flex items-center gap-3 p-4">
-        <span className={cn('flex size-9 shrink-0 items-center justify-center rounded-lg', tone)}>{icon}</span>
-        <div className="min-w-0">
-          <p className="truncate text-xl leading-tight font-semibold tabular-nums">{value}</p>
-          <p className="text-muted-foreground truncate text-xs">{label}</p>
-        </div>
-      </CardContent>
-    </Card>
   );
 }

@@ -1,15 +1,14 @@
 import {
-  ArrowLeft, CheckCircle2, Loader2, MailOpen, Phone,
+  ArrowLeft, CheckCircle2, MailOpen, Phone,
   PhoneIncoming, PhoneMissed, PhoneOutgoing, Voicemail,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import type { CallItem } from '@/api/phone';
-import { recordingUrl } from '@/api/phone';
-import { useCallRecordings } from '@/hooks/useCallRecordings';
+import { useCallRecordings } from '@/hooks/phone/useCallRecordings';
 import { CallSummaryPanel } from './CallSummaryPanel';
-import { useMarkPhoneItem } from '@/hooks/useMarkPhoneItem';
+import { useMarkPhoneItem } from '@/hooks/phone/useMarkPhoneItem';
 import { formatE164 } from '@/lib/phone';
 import { formatEmailDate } from '../message-utils';
 import {
@@ -19,6 +18,9 @@ import {
 } from './types';
 import type { CompleteTarget, ItemKind } from './types';
 import { StickyCommsBar } from './StickyCommsBar';
+import { CallDetailField } from './CallDetailField';
+import { CallRecordingList } from './CallRecordingList';
+import { RecordingProcessing } from './RecordingProcessing';
 
 function duration(totalSec: number): string {
   if (totalSec <= 0) return '0s';
@@ -220,10 +222,10 @@ export function CallDetailView({
 
         {call && (
           <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-4">
-            <Detail label="Direction" value={call.direction === 'inbound' ? 'Incoming' : 'Outgoing'} />
-            <Detail label="Duration" value={duration(call.durationSec)} />
-            <Detail label="From" value={formatE164(call.direction === 'inbound' ? call.counterparty : call.supportNumber)} />
-            <Detail label="To" value={formatE164(call.direction === 'inbound' ? call.supportNumber : call.counterparty)} />
+            <CallDetailField label="Direction" value={call.direction === 'inbound' ? 'Incoming' : 'Outgoing'} />
+            <CallDetailField label="Duration" value={duration(call.durationSec)} />
+            <CallDetailField label="From" value={formatE164(call.direction === 'inbound' ? call.counterparty : call.supportNumber)} />
+            <CallDetailField label="To" value={formatE164(call.direction === 'inbound' ? call.supportNumber : call.counterparty)} />
           </dl>
         )}
 
@@ -250,53 +252,12 @@ export function CallDetailView({
                 : 'No recording for this call.'}
             </p>
           ) : (
-            <>
-            {playable.map((r) => (
-              <div key={r.sid} className="flex flex-col gap-1">
-                {/*
-                  Points at OUR server, not SignalWire. SignalWire serves recording
-                  media with no authentication at all, so its URL would be a permanent
-                  public link to a client's recorded call. Our route proxies the bytes
-                  with Range support, so scrubbing works.
-                */}
-                <audio
-                  controls
-                  preload="metadata"
-                  src={recordingUrl(r)}
-                  className="w-full"
-                />
-                <span className="text-xs text-muted-foreground">
-                  {duration(r.durationSec)}
-                  {r.createdAt && ` · ${formatEmailDate(r.createdAt)}`}
-                </span>
-              </div>
-            ))}
-            {processing && <RecordingProcessing />}
-            </>
+            <CallRecordingList recordings={playable} processing={processing} />
           )}
         </div>
 
         <CallSummaryPanel summary={data?.summary} isVoicemail={isVoicemail} />
       </Card>
-    </div>
-  );
-}
-
-/** SignalWire files a long call's audio minutes after it ends — say so, never "none". */
-function RecordingProcessing() {
-  return (
-    <p className="flex items-center gap-2 text-sm text-muted-foreground">
-      <Loader2 className="size-4 animate-spin" aria-hidden />
-      Recording is still processing — loading…
-    </p>
-  );
-}
-
-function Detail({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex flex-col">
-      <dt className="text-xs uppercase tracking-wide text-muted-foreground">{label}</dt>
-      <dd className="font-medium">{value || '—'}</dd>
     </div>
   );
 }

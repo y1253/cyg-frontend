@@ -1,7 +1,10 @@
 import type { FrameMetrics } from '../../lib/faceQuality';
 import { WebcamCapture } from '../ui/WebcamCapture';
 import { TEAL, TEXT_MUTED } from './loginTheme';
-import { BackLink, ErrorBox, Spinner, StageHeading } from './LoginUI';
+import { BackLink } from './BackLink';
+import { ErrorBox } from './ErrorBox';
+import { Spinner } from './Spinner';
+import { StageHeading } from './StageHeading';
 
 export function FaceStage({
   email,

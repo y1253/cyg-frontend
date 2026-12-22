@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft, CheckCheck, CheckCircle2, ChevronRight, Circle, Forward, Inbox, ListChecks,
-  Loader2, MailOpen, Paperclip, Pencil, Phone, Printer, Reply, SendHorizonal, X,
+  ArrowLeft, CheckCircle2, Circle, Forward, Inbox, ListChecks,
+  MailOpen, Pencil, Phone, Printer, Reply, SendHorizonal, X,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useSoftphone } from '@/context/SoftphoneContext';
@@ -10,9 +10,6 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { SearchInput } from '@/components/ui/SearchInput';
 import {
-  Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle,
-} from '@/components/ui/dialog';
-import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import { UserAutocomplete } from './UserAutocomplete';
@@ -20,11 +17,11 @@ import { InternalMessageRow } from './InternalMessageRow';
 import { InternalCallRow } from './InternalCallRow';
 import { InternalCallDetail } from './InternalCallDetail';
 import { useComposer, useComposerSignals } from '@/context/ComposerContext';
-import { EmailBodyFrame } from './EmailBodyFrame';
-import { Linkified } from './Linkified';
-import { AttachmentPreview } from './AttachmentPreview';
 import { CompleteConfirmDialog } from './CompleteConfirmDialog';
-import { useMarkUntil } from '@/hooks/useMarkUntil';
+import { CompleteUntilConfirmDialog } from './CompleteUntilConfirmDialog';
+import { InternalDialDialog } from './InternalDialDialog';
+import { InternalThreadMessage } from './InternalThreadMessage';
+import { useMarkUntil } from '@/hooks/communications/useMarkUntil';
 import {
   countMarkableUpTo,
   type MarkableField,
@@ -52,37 +49,31 @@ import {
   type SearchFilters,
 } from './communications/search-filters';
 import {
-  ForwardPreviewCard, ForwardPreviewLoading, ForwardPreviewMissing,
-} from './ForwardPreviewCard';
-import {
-  buildForwardedBody, dedupeById, escapeHtml, formatEmailDate, formatForwardTime,
+  buildForwardedBody, dedupeById, escapeHtml, formatEmailDate,
   htmlToText, joinPolishedBody, mergeAttachments, openPrintWindow, prefixFwdSubject,
-  prefixReSubject, senderInitial, splitSignature,
+  prefixReSubject, splitSignature,
 } from './message-utils';
-import { RecipientDetails } from './RecipientDetails';
-import { useDraftPolish } from '@/hooks/useDraftPolish';
-import { useInternalMessage } from '@/hooks/useInternalMessage';
-import { useInternalMessages } from '@/hooks/useInternalMessages';
-import { useInternalCalls, useInternalCallCounts } from '@/hooks/useInternalCalls';
-import { useInternalCallState } from '@/hooks/useInternalCallState';
-import { useInternalDial } from '@/hooks/useInternalDial';
-import { useInternalMessageThread } from '@/hooks/useInternalMessageThread';
-import { useInternalMessageState } from '@/hooks/useInternalMessageState';
-import { useSendInternalMessage } from '@/hooks/useSendInternalMessage';
-import { useUserDirectory } from '@/hooks/useUserDirectory';
-import {
-  useInternalUncompletedCount,
-  useInternalUnreadCount,
-} from '@/hooks/useInternalUncompletedCount';
+import { useDraftPolish } from '@/hooks/ai/useDraftPolish';
+import { useInternalMessages } from '@/hooks/internal/useInternalMessages';
+import { useInternalCalls } from '@/hooks/internal/useInternalCalls';
+import { useInternalCallCounts } from '@/hooks/internal/useInternalCallCounts';
+import { useInternalCallState } from '@/hooks/internal/useInternalCallState';
+import { useInternalDial } from '@/hooks/internal/useInternalDial';
+import { useInternalMessageThread } from '@/hooks/internal/useInternalMessageThread';
+import { useInternalMessageState } from '@/hooks/internal/useInternalMessageState';
+import { useSendInternalMessage } from '@/hooks/internal/useSendInternalMessage';
+import { useUserDirectory } from '@/hooks/users/useUserDirectory';
+import { useInternalUncompletedCount } from '@/hooks/internal/useInternalUncompletedCount';
+import { useInternalUnreadCount } from '@/hooks/internal/useInternalUnreadCount';
 import { internalAttachmentUrl } from '@/api/internalMessages';
 import { useNotifications } from '@/context/NotificationContext';
 import type {
   InternalFolder,
-  InternalForward,
   InternalMessageDetail,
   InternalMessageSummary,
 } from '@/api/internalMessages';
 import type { InternalCall } from '@/api/internalCalls';
+import { fetchUrlAsFile } from '@/api/files';
 
 interface Props {
   /**
@@ -111,43 +102,6 @@ const POLISH_CONTEXT = 'An internal message between colleagues at a bookkeeping 
  * deliberately.
  */
 const MAX_FORWARD_HYDRATE_BYTES = 50 * 1024 * 1024;
-
-/**
- * What was actually sent on a forward, expanded under the banner. The card itself
- * is shared with the company mailbox's ForwardPreview; only the data source and
- * the attachment URLs differ.
- */
-function InternalForwardPreview({ messageId }: { messageId: number }) {
-  const { token } = useAuth();
-  const { data: fwd, isLoading, isError } = useInternalMessage(messageId);
-
-  if (isLoading) return <ForwardPreviewLoading />;
-  if (isError || !fwd) return <ForwardPreviewMissing />;
-
-  return (
-    <ForwardPreviewCard
-      from={fwd.from.name}
-      to={fwd.to.map((u) => u.name).join(', ') || '—'}
-      date={fwd.date}
-      bodyHtml={fwd.bodyHtml}
-      bodyText={fwd.bodyText}
-      attachments={
-        fwd.attachments.length > 0
-          ? fwd.attachments.map((att) => (
-              <AttachmentPreview
-                key={att.id}
-                url={internalAttachmentUrl(token ?? '', att.id, 'inline')}
-                downloadUrl={internalAttachmentUrl(token ?? '', att.id, 'attachment')}
-                mimeType={att.mimeType}
-                filename={att.filename}
-                size={att.size}
-              />
-            ))
-          : undefined
-      }
-    />
-  );
-}
 
 interface StoredUI {
   folder?: InternalFolder;
@@ -684,27 +638,12 @@ export function InternalCommunicationsTab({ active }: Props) {
       />
       {/* The range twin — its own count, because there is no bulk undo. "Up to" because
           the server does the real cut and reports what it actually changed. */}
-      <CompleteConfirmDialog
-        open={untilTarget !== null}
-        onOpenChange={(open) => { if (!open) setUntilTarget(null); }}
+      <CompleteUntilConfirmDialog
+        target={untilTarget}
+        onClose={() => setUntilTarget(null)}
         onConfirm={confirmUntil}
-        title={
-          untilTarget?.action === 'read'
-            ? untilTarget.count > 1
-              ? `Mark ${untilTarget.count} messages read?`
-              : 'Mark this message read?'
-            : untilTarget && untilTarget.count > 1
-              ? `Mark ${untilTarget.count} messages complete?`
-              : 'Mark this message complete?'
-        }
-        confirmLabel={
-          untilTarget?.action === 'read' ? 'Read till here' : 'Complete till here'
-        }
-        description={
-          untilTarget?.action === 'read'
-            ? 'This message and everything above it in the thread will be marked read in your inbox.'
-            : 'This message and everything above it in the thread will be marked complete in your inbox.'
-        }
+        readDescription="This message and everything above it in the thread will be marked read in your inbox."
+        completeDescription="This message and everything above it in the thread will be marked complete in your inbox."
       />
     </>
   );
@@ -754,44 +693,18 @@ export function InternalCommunicationsTab({ active }: Props) {
   });
 
   const dialDialog = (
-    <Dialog open={dialOpen} onOpenChange={setDialOpen}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Call a colleague</DialogTitle>
-        </DialogHeader>
-
-        <div className="flex flex-col gap-3">
-          <UserAutocomplete
-            // One person per call. Committing a second replaces the first, so the
-            // control cannot get into a state the API would reject.
-            value={dialPicked.slice(0, 1)}
-            onChange={(next) => setDialPicked(next.slice(-1))}
-            users={directory.filter((u) => u.id !== user?.id)}
-            placeholder="Type a name…"
-          />
-          {dialError && <p className="text-sm text-red-600">{dialError}</p>}
-          {!token && <p className="text-sm text-red-600">You are signed out.</p>}
-        </div>
-
-        <DialogFooter>
-          <DialogClose>
-            <Button variant="ghost">Cancel</Button>
-          </DialogClose>
-          <Button
-            onClick={() => placeCall(dialPicked[0])}
-            disabled={!dialPicked.length || dialPending}
-            className="bg-teal-600 text-white hover:bg-teal-500"
-          >
-            {dialPending ? (
-              <Loader2 size={14} className="mr-1.5 animate-spin" />
-            ) : (
-              <Phone size={14} className="mr-1.5" />
-            )}
-            Call
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <InternalDialDialog
+      open={dialOpen}
+      onOpenChange={setDialOpen}
+      picked={dialPicked}
+      onPickedChange={setDialPicked}
+      directory={directory}
+      selfId={user?.id}
+      error={dialError}
+      signedOut={!token}
+      pending={dialPending}
+      onCall={placeCall}
+    />
   );
 
   // ── Reply / forward ───────────────────────────────────────────────────────
@@ -944,12 +857,11 @@ export function InternalCommunicationsTab({ active }: Props) {
     try {
       const files = await Promise.all(
         wanted.map(async (att) => {
-          const res = await fetch(
+          return fetchUrlAsFile(
             internalAttachmentUrl(token, att.id, 'attachment'),
+            att.filename,
+            att.mimeType,
           );
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          const blob = await res.blob();
-          return new File([blob], att.filename, { type: att.mimeType });
         }),
       );
       // A newer forward was started while this was in flight — drop the result.
@@ -1037,221 +949,6 @@ export function InternalCommunicationsTab({ active }: Props) {
         onError: (e: unknown) =>
           setSendError((e as Error)?.message ?? 'Failed to forward message'),
       },
-    );
-  };
-
-  // The teal "You forwarded this message" block, shown on a message that has been
-  // forwarded on. Only forwards the viewer is party to reach the client, so the
-  // wording names the forwarder whenever it wasn't the viewer themselves.
-  const renderForwardBanner = (forwards: InternalForward[]) => {
-    const allMine = forwards.every((f) => f.by.id === user?.id);
-    const heading = allMine
-      ? forwards.length > 1
-        ? `You forwarded this message ${forwards.length} times`
-        : 'You forwarded this message'
-      : forwards.length > 1
-        ? `This message was forwarded ${forwards.length} times`
-        : `${forwards[0].by.name} forwarded this message`;
-    return (
-      <div className="flex flex-col gap-1 text-xs">
-        <div className="flex items-center gap-1.5 font-medium text-teal-600">
-          <Forward size={13} />
-          {heading}
-        </div>
-        <div className="pl-[18px] flex flex-col gap-0.5 text-muted-foreground">
-          {forwards.map((f) => {
-            const open = expandedForwardIds.has(f.messageId);
-            return (
-              <div key={f.messageId} className="flex flex-col">
-                <button
-                  type="button"
-                  onClick={() => toggleForwardPreview(f.messageId)}
-                  className="flex items-center gap-1 text-left hover:text-foreground"
-                >
-                  <ChevronRight
-                    size={12}
-                    className={`shrink-0 transition-transform ${open ? 'rotate-90' : ''}`}
-                  />
-                  <span>
-                    {f.by.id !== user?.id && (
-                      <>
-                        by <span className="font-medium text-foreground">{f.by.name}</span>{' '}
-                      </>
-                    )}
-                    to{' '}
-                    <span className="font-medium text-foreground">
-                      {f.to || 'unknown recipient'}
-                    </span>{' '}
-                    · {formatForwardTime(f.at)}
-                  </span>
-                </button>
-                {open && <InternalForwardPreview messageId={f.messageId} />}
-              </div>
-            );
-          })}
-        </div>
-      </div>
-    );
-  };
-
-  // One message in the opened conversation, Gmail-style: a clickable header
-  // (sender · date, plus the snippet when collapsed) that toggles the full
-  // body/attachments below. `isFuture` = newer than the message the user opened:
-  // dimmed like the chat thread, and it stays dimmed while expanded.
-  const renderThreadMessage = (m: InternalMessageDetail, isFuture: boolean) => {
-    // Fall back to one message expanded before the init effect has run, so the
-    // pane is never all-collapsed — and never auto-opens a dimmed message.
-    const expanded =
-      expandedThreadIds.has(m.id) ||
-      (expandedThreadIds.size === 0 && m.id === fallbackExpandId);
-    return (
-      <div
-        key={m.id}
-        // shrink-0: this card sits in a fixed-height flex column, and `overflow-hidden` lets a
-        // flex item shrink to nothing — opening Reply squeezed the email to one line (request #9).
-        className={`group/msg shrink-0 border rounded-md overflow-hidden transition-opacity ${
-          isFuture ? 'opacity-50' : ''
-        }`}
-      >
-        {/* The action buttons are siblings of the header, not children — the
-            header is itself a <button> and nesting one inside it is invalid HTML.
-            Same reason the recipient disclosure sits in its own row below. */}
-        <div className="flex items-start">
-          <button
-            type="button"
-            onClick={() => toggleThreadMessage(m.id)}
-            className="min-w-0 flex-1 flex items-start gap-3 px-3 py-2.5 text-left hover:bg-muted/40"
-          >
-            <div className="h-8 w-8 shrink-0 rounded-full bg-teal-100 text-teal-700 flex items-center justify-center text-xs font-semibold">
-              {senderInitial(m.from.name)}
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-sm font-medium truncate">
-                  {m.from.name}
-                  {m.isOwn && (
-                    <span className="text-xs text-muted-foreground font-normal"> (you)</span>
-                  )}
-                </span>
-                <span className="text-xs text-muted-foreground shrink-0 whitespace-nowrap">
-                  {formatEmailDate(m.date)}
-                </span>
-              </div>
-              {!expanded && (
-                <div className="text-xs text-muted-foreground truncate">{m.snippet}</div>
-              )}
-            </div>
-          </button>
-          {/* Offered on the anchor too, unlike reply/forward: "everything up to the
-              message I opened" is the most likely thing to clear. */}
-          <div className="shrink-0 self-center mr-1 flex items-center gap-0.5 opacity-0 group-hover/msg:opacity-100 focus-within:opacity-100 transition-opacity">
-            <button
-              type="button"
-              title="Mark everything up to here read"
-              aria-label="Mark everything up to here read"
-              onClick={() =>
-                setUntilTarget({
-                  messageId: m.id,
-                  count: untilCount(m.id, 'isRead'),
-                  action: 'read',
-                })
-              }
-              className="p-1.5 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              <MailOpen size={14} />
-            </button>
-            <button
-              type="button"
-              title="Mark everything up to here complete"
-              aria-label="Mark everything up to here complete"
-              onClick={() =>
-                setUntilTarget({
-                  messageId: m.id,
-                  count: untilCount(m.id, 'isCompleted'),
-                  action: 'complete',
-                })
-              }
-              className="p-1.5 rounded-md text-muted-foreground hover:bg-muted hover:text-blue-700"
-            >
-              <CheckCheck size={14} />
-            </button>
-          </div>
-          {/* Reply to / forward THIS message even though newer ones follow it.
-              Hidden on the message that is already the target, where the toolbar
-              buttons do the same thing. */}
-          {m.id !== openMsgId && (
-            <div className="shrink-0 self-center mr-2 flex items-center gap-0.5 opacity-0 group-hover/msg:opacity-100 focus-within:opacity-100 transition-opacity">
-              <button
-                type="button"
-                title="Reply to this message"
-                onClick={() => navigateToInternalMessage(m, 'reply')}
-                className="p-1.5 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                <Reply size={14} />
-              </button>
-              <button
-                type="button"
-                title="Forward this message"
-                onClick={() => navigateToInternalMessage(m, 'forward')}
-                className="p-1.5 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                <Forward size={14} />
-              </button>
-            </div>
-          )}
-        </div>
-        {expanded && (
-          // pl-14 lines the details up under the sender name: px-3 (12) + avatar
-          // w-8 (32) + gap-3 (12) = 56px.
-          <div className="pl-14 pr-3 pb-2 -mt-1.5">
-            <RecipientDetails
-              from={{ name: m.from.name, email: m.from.email }}
-              to={m.to.map((u) => ({ name: u.name, email: u.email }))}
-              cc={m.cc.map((u) => ({ name: u.name, email: u.email }))}
-              bcc={m.bcc.map((u) => ({ name: u.name, email: u.email }))}
-              date={m.date}
-              selfEmail={user?.email}
-            />
-          </div>
-        )}
-
-        {expanded && (
-          <div className="px-3 pt-3 pb-3 flex flex-col gap-3 border-t">
-            {m.isForwarded && renderForwardBanner(m.forwards)}
-            {m.attachments.length > 0 && (
-              <div className="flex flex-col gap-2">
-                <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                  <Paperclip className="h-3.5 w-3.5" />
-                  Attachments ({m.attachments.length})
-                </div>
-                <div className="flex flex-wrap gap-3">
-                  {m.attachments.map((att) => (
-                    <AttachmentPreview
-                      key={att.id}
-                      url={internalAttachmentUrl(token ?? '', att.id, 'inline')}
-                      downloadUrl={internalAttachmentUrl(token ?? '', att.id, 'attachment')}
-                      mimeType={att.mimeType}
-                      filename={att.filename}
-                      size={att.size}
-                    />
-                  ))}
-                </div>
-              </div>
-            )}
-            <div className="border rounded-md overflow-hidden">
-              {/* Bodies are user-authored HTML — render in the sandboxed iframe,
-                  never into this document. */}
-              {m.bodyHtml ? (
-                <EmailBodyFrame html={m.bodyHtml} />
-              ) : (
-                <pre className="p-4 text-sm whitespace-pre-wrap font-[Arial,Helvetica,sans-serif]">
-                  <Linkified text={m.bodyText ?? '(empty)'} />
-                </pre>
-              )}
-            </div>
-          </div>
-        )}
-      </div>
     );
   };
 
@@ -1364,9 +1061,25 @@ export function InternalCommunicationsTab({ active }: Props) {
 
           {/* Conversation thread — the opened message expanded, anything newer
               than it collapsed and dimmed (still clickable to read). */}
-          {threadMessages.map((m, i) =>
-            renderThreadMessage(m, anchorIdx >= 0 && i > anchorIdx),
-          )}
+          {threadMessages.map((m, i) => (
+            <InternalThreadMessage
+              key={m.id}
+              message={m}
+              isFuture={anchorIdx >= 0 && i > anchorIdx}
+              expandedThreadIds={expandedThreadIds}
+              fallbackExpandId={fallbackExpandId}
+              openMsgId={openMsgId}
+              token={token}
+              selfId={user?.id}
+              selfEmail={user?.email}
+              expandedForwardIds={expandedForwardIds}
+              onToggle={toggleThreadMessage}
+              onToggleForwardPreview={toggleForwardPreview}
+              onUntil={setUntilTarget}
+              untilCount={untilCount}
+              onNavigate={navigateToInternalMessage}
+            />
+          ))}
 
           {replyOpen && (
             <InlineComposerPanel

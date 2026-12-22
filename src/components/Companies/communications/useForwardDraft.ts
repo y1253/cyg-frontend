@@ -9,6 +9,7 @@ import {
   prefixFwdSubject,
   replaceForwardQuote,
 } from '../message-utils';
+import { fetchUrlAsFile } from '@/api/files';
 
 export type ForwardScope = 'message' | 'thread';
 export type ForwardForm = { to: string[]; subject: string; body: string; cc: string[]; bcc: string[] };
@@ -133,12 +134,11 @@ export function useForwardDraft({
     try {
       const fetched = await Promise.all(
         keep.map(async ({ message, att }) => {
-          const res = await fetch(
+          return fetchUrlAsFile(
             emailAttachmentUrl(token ?? '', companyId, message.id, att, 'attachment'),
+            att.filename || 'attachment',
+            att.mimeType,
           );
-          if (!res.ok) throw new Error('Failed to fetch attachment');
-          const blob = await res.blob();
-          return new File([blob], att.filename || 'attachment', { type: att.mimeType });
         }),
       );
       if (reqRef.current !== reqId) return; // superseded

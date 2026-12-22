@@ -4,7 +4,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { EXTENSION_ZIP_URL } from '@/api/agents';
-import { useExtensionStatus } from '@/hooks/useExtensionStatus';
+import { useExtensionStatus } from '@/hooks/agents/useExtensionStatus';
 
 /**
  * step2.md (2026-11-05): the CYG Chrome extension. With it installed, an agent asked in its

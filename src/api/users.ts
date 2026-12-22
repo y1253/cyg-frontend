@@ -1,9 +1,5 @@
 import type { FaceBox } from './auth';
-import { fetchWithAuth } from './client';
-
-const API = '/api';
-
-const JSON_HEADERS = { 'Content-Type': 'application/json' };
+import { APIClient, http } from './client';
 
 export interface AppUser {
   id: number;
@@ -62,16 +58,19 @@ export function roleBadgeVariant(role: string): 'default' | 'outline' | 'seconda
   return 'secondary';
 }
 
-export async function fetchRoles(token: string): Promise<string[]> {
-  const res = await fetchWithAuth(token, `${API}/users/roles`, { headers: JSON_HEADERS });
-  if (!res.ok) throw new Error('Failed to fetch roles');
-  return res.json() as Promise<string[]>;
+const users = new APIClient<AppUser>('/api/users');
+
+export function fetchRoles(token: string): Promise<string[]> {
+  return http<string[]>({
+    url: '/api/users/roles',
+    token,
+    errorMessage: 'Failed to fetch roles',
+    serverMessage: false,
+  });
 }
 
-export async function fetchUsers(token: string): Promise<AppUser[]> {
-  const res = await fetchWithAuth(token, `${API}/users`, { headers: JSON_HEADERS });
-  if (!res.ok) throw new Error('Failed to fetch users');
-  return res.json() as Promise<AppUser[]>;
+export function fetchUsers(token: string): Promise<AppUser[]> {
+  return users.getAll({ token, errorMessage: 'Failed to fetch users', serverMessage: false });
 }
 
 export interface UserCompany {
@@ -89,10 +88,13 @@ export interface AppUserDetail extends AppUser {
   companies: UserCompany[];
 }
 
-export async function fetchUser(token: string, id: number): Promise<AppUserDetail> {
-  const res = await fetchWithAuth(token, `${API}/users/${id}`, { headers: JSON_HEADERS });
-  if (!res.ok) throw new Error('Failed to fetch user');
-  return res.json() as Promise<AppUserDetail>;
+export function fetchUser(token: string, id: number): Promise<AppUserDetail> {
+  return http<AppUserDetail>({
+    url: `/api/users/${id}`,
+    token,
+    errorMessage: 'Failed to fetch user',
+    serverMessage: false,
+  });
 }
 
 /**
@@ -102,10 +104,13 @@ export async function fetchUser(token: string, id: number): Promise<AppUserDetai
  * page and the admin detail page render from one type and cannot drift. The id is taken
  * from the JWT server-side; there is deliberately none to pass.
  */
-export async function fetchMyProfile(token: string): Promise<AppUserDetail> {
-  const res = await fetchWithAuth(token, `${API}/users/me`, { headers: JSON_HEADERS });
-  if (!res.ok) throw new Error('Failed to fetch your profile');
-  return res.json() as Promise<AppUserDetail>;
+export function fetchMyProfile(token: string): Promise<AppUserDetail> {
+  return http<AppUserDetail>({
+    url: '/api/users/me',
+    token,
+    errorMessage: 'Failed to fetch your profile',
+    serverMessage: false,
+  });
 }
 
 /**
@@ -122,33 +127,21 @@ export async function fetchMyProfile(token: string): Promise<AppUserDetail> {
  * itself as a side effect of saving a phone number — the same failure `USER_SELECT`'s own
  * docblock describes for `enrollFace`.
  */
-export async function updateMyPhone(
+export function updateMyPhone(
   token: string,
   phoneE164: string | null,
 ): Promise<AppUser> {
-  const res = await fetchWithAuth(token, `${API}/users/me`, {
+  return http<AppUser>({
     method: 'PATCH',
-    headers: JSON_HEADERS,
-    body: JSON.stringify({ phoneE164 }),
+    url: '/api/users/me',
+    data: { phoneE164 },
+    token,
+    errorMessage: 'Failed to save your phone number',
   });
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({})) as { message?: string };
-    throw new Error(body.message ?? 'Failed to save your phone number');
-  }
-  return res.json() as Promise<AppUserDetail>;
 }
 
-export async function createUser(token: string, data: CreateUserData): Promise<AppUser> {
-  const res = await fetchWithAuth(token, `${API}/users`, {
-    method: 'POST',
-    headers: JSON_HEADERS,
-    body: JSON.stringify(data),
-  });
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({})) as { message?: string };
-    throw new Error(body.message ?? 'Failed to create user');
-  }
-  return res.json() as Promise<AppUser>;
+export function createUser(token: string, data: CreateUserData): Promise<AppUser> {
+  return users.post(data, { token, errorMessage: 'Failed to create user' });
 }
 
 export interface UpdateUserData {
@@ -159,43 +152,25 @@ export interface UpdateUserData {
   phoneE164?: string | null;
 }
 
-export async function updateUser(token: string, id: number, data: UpdateUserData): Promise<AppUser> {
-  const res = await fetchWithAuth(token, `${API}/users/${id}`, {
-    method: 'PATCH',
-    headers: JSON_HEADERS,
-    body: JSON.stringify(data),
-  });
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({})) as { message?: string };
-    throw new Error(body.message ?? 'Failed to update user');
-  }
-  return res.json() as Promise<AppUser>;
+export function updateUser(token: string, id: number, data: UpdateUserData): Promise<AppUser> {
+  return users.patch(id, data, { token, errorMessage: 'Failed to update user' });
 }
 
-export async function deleteUser(token: string, id: number): Promise<void> {
-  const res = await fetchWithAuth(token, `${API}/users/${id}`, {
-    method: 'DELETE',
-    headers: JSON_HEADERS,
-  });
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({})) as { message?: string };
-    throw new Error(body.message ?? 'Failed to delete user');
-  }
+export function deleteUser(token: string, id: number): Promise<void> {
+  return users.delete(id, { token, errorMessage: 'Failed to delete user' });
 }
 
 /** Sign a user out of whatever device they are on (management only). */
 export async function forceLogoutUser(token: string, id: number): Promise<void> {
-  const res = await fetchWithAuth(token, `${API}/users/${id}/force-logout`, {
+  await http({
     method: 'POST',
-    headers: JSON_HEADERS,
+    url: `/api/users/${id}/force-logout`,
+    token,
+    errorMessage: 'Failed to sign the user out',
   });
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({})) as { message?: string };
-    throw new Error(body.message ?? 'Failed to sign the user out');
-  }
 }
 
-export async function enrollFace(
+export function enrollFace(
   token: string,
   userId: number,
   blobs: [Blob, Blob, Blob],
@@ -213,13 +188,11 @@ export async function enrollFace(
     form.append('boxes', JSON.stringify(blobs.map((_, i) => boxes[i] ?? null)));
   }
   blobs.forEach(b => form.append('photos', b, 'capture.jpg'));
-  const res = await fetchWithAuth(token, `${API}/users/${userId}/enroll-face`, {
+  return http<AppUser>({
     method: 'POST',
-    body: form,
+    url: `/api/users/${userId}/enroll-face`,
+    data: form,
+    token,
+    errorMessage: 'Face enrollment failed',
   });
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({})) as { message?: string };
-    throw new Error(body.message ?? 'Face enrollment failed');
-  }
-  return res.json() as Promise<AppUser>;
 }

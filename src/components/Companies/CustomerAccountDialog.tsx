@@ -10,8 +10,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { SearchInput } from '@/components/ui/SearchInput';
-import { useCustomers } from '@/hooks/useCustomers';
-import { useSetCompanyCustomer } from '@/hooks/useSetCompanyCustomer';
+import { useCustomers } from '@/hooks/customers/useCustomers';
+import { useSetCompanyCustomer } from '@/hooks/companies/useSetCompanyCustomer';
 import { cn } from '@/lib/utils';
 
 const SHOWN = 50;

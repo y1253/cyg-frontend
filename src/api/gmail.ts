@@ -1,6 +1,11 @@
-import { fetchWithAuth } from './client';
+import { http, isApiStatus, isHttpError } from './client';
 
 const API = '/api';
+
+/** A GET whose failure is one fixed sentence (the server's own text is not shown). */
+function getOrFail<T>(token: string, url: string, errorMessage: string): Promise<T> {
+  return http<T>({ url, token, errorMessage, serverMessage: false });
+}
 
 // A company has ONE mailbox: Gmail (Google), Outlook (Microsoft) or — step8 (2026-12-15) —
 // DOMAIN, an address on our own domain (abc@email.cygfinance.com, SendGrid, email only).
@@ -44,26 +49,24 @@ export async function assignDomainMailbox(
   companyId: number,
   body: { localPart: string; displayName?: string },
 ): Promise<GmailAccount> {
-  const res = await fetchWithAuth(
-    token,
-    `${API}/domain-mail/companies/${companyId}/mailbox`,
-    {
+  let account: GmailAccount;
+  try {
+    account = await http<GmailAccount>({
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    },
-  );
-  if (!res.ok) {
+      url: `${API}/domain-mail/companies/${companyId}/mailbox`,
+      data: body,
+      token,
+    });
+  } catch (e) {
+    if (!isHttpError(e)) throw e;
+    // A class-validator list is joined by spaces here (not commas), as it always was.
     let msg = 'Could not save the address';
-    try {
-      const j = (await res.json()) as { message?: string | string[] };
-      if (j.message) msg = Array.isArray(j.message) ? j.message.join(' ') : j.message;
-    } catch {
-      /* not JSON */
+    const j = (e.body ?? null) as { message?: string | string[] } | null;
+    if (j && typeof j === 'object' && j.message) {
+      msg = Array.isArray(j.message) ? j.message.join(' ') : j.message;
     }
     throw new Error(msg);
   }
-  const account = (await res.json()) as GmailAccount;
   setCompanyProvider(companyId, 'DOMAIN');
   return account;
 }
@@ -247,12 +250,11 @@ export async function fetchAuthUrl(
 ): Promise<{ authUrl: string }> {
   const kindParam =
     provider === 'MICROSOFT' && kind === 'personal' ? '&kind=personal' : '';
-  const res = await fetchWithAuth(
+  return getOrFail<{ authUrl: string }>(
     token,
     `${connectBase(provider)}/auth-url?companyId=${companyId}${kindParam}`,
+    'Failed to get auth URL',
   );
-  if (!res.ok) throw new Error('Failed to get auth URL');
-  return res.json() as Promise<{ authUrl: string }>;
 }
 
 // Fetch the company's connected account regardless of provider (unified endpoint).
@@ -261,21 +263,26 @@ export async function fetchGmailAccount(
   token: string,
   companyId: number,
 ): Promise<GmailAccount | null> {
-  const res = await fetchWithAuth(
-    token,
-    `${API}/communications/companies/${companyId}/account`,
-  );
   // "Not connected" reaches us in two shapes. The unified endpoint answers with
   // `null`, which Nest sends as a 200 carrying a ZERO-LENGTH body — `res.json()`
-  // throws SyntaxError on that, and the throw used to cost a 7s React Query retry
-  // chain with the whole tab stuck on its spinner. The older per-provider routes
-  // 404 instead. Both mean the same thing: no account.
-  if (res.status === 404) return null;
-  if (!res.ok) throw new Error('Failed to fetch account');
-  const raw = (await res.text()).trim();
-  if (!raw || raw === 'null') return null;
-  const account = JSON.parse(raw) as GmailAccount | null;
-  if (account?.provider) setCompanyProvider(companyId, account.provider);
+  // threw SyntaxError on that, and the throw used to cost a 7s React Query retry
+  // chain with the whole tab stuck on its spinner (`http()` now answers it with
+  // null). The older per-provider routes 404 instead. Both mean the same thing: no
+  // account.
+  let account: GmailAccount | null;
+  try {
+    account = await getOrFail<GmailAccount | null>(
+      token,
+      `${API}/communications/companies/${companyId}/account`,
+      'Failed to fetch account',
+    );
+  } catch (e) {
+    if (isApiStatus(e, 404)) return null;
+    throw e;
+  }
+  // A whitespace-only body comes back as a string, not JSON: still "no account".
+  if (!account || typeof account !== 'object') return null;
+  if (account.provider) setCompanyProvider(companyId, account.provider);
   return account;
 }
 
@@ -283,9 +290,11 @@ export async function fetchGmailContacts(
   token: string,
   companyId: number,
 ): Promise<GmailContact[]> {
-  const res = await fetchWithAuth(token, `${base(companyId)}/companies/${companyId}/contacts`);
-  if (!res.ok) throw new Error('Failed to fetch contacts');
-  return res.json() as Promise<GmailContact[]>;
+  return getOrFail<GmailContact[]>(
+    token,
+    `${base(companyId)}/companies/${companyId}/contacts`,
+    'Failed to fetch contacts',
+  );
 }
 
 export async function fetchEmails(
@@ -306,12 +315,11 @@ export async function fetchEmails(
   if (labelId) params.set('labelIds', labelId);
   if (q) params.set('q', q);
   for (const [key, value] of Object.entries(filters ?? {})) params.set(key, value);
-  const res = await fetchWithAuth(
+  return getOrFail<EmailListResult>(
     token,
     `${base(companyId)}/companies/${companyId}/emails?${params.toString()}`,
+    'Failed to fetch emails',
   );
-  if (!res.ok) throw new Error('Failed to fetch emails');
-  return res.json() as Promise<EmailListResult>;
 }
 
 export async function fetchEmail(
@@ -323,12 +331,11 @@ export async function fetchEmail(
   immutable = false,
 ): Promise<EmailDetail> {
   const qs = immutable ? '?immutable=1' : '';
-  const res = await fetchWithAuth(
+  return getOrFail<EmailDetail>(
     token,
     `${base(companyId)}/companies/${companyId}/emails/${messageId}${qs}`,
+    'Failed to fetch email',
   );
-  if (!res.ok) throw new Error('Failed to fetch email');
-  return res.json() as Promise<EmailDetail>;
 }
 
 export async function fetchEmailThread(
@@ -337,12 +344,11 @@ export async function fetchEmailThread(
   threadId: string,
 ): Promise<EmailThreadResult> {
   const params = new URLSearchParams({ threadId });
-  const res = await fetchWithAuth(
+  return getOrFail<EmailThreadResult>(
     token,
     `${base(companyId)}/companies/${companyId}/email-thread?${params.toString()}`,
+    'Failed to fetch email thread',
   );
-  if (!res.ok) throw new Error('Failed to fetch email thread');
-  return res.json() as Promise<EmailThreadResult>;
 }
 
 export async function fetchChats(
@@ -355,9 +361,11 @@ export async function fetchChats(
   if (cursor) params.set('cursor', cursor);
   if (q) params.set('q', q);
   const qs = params.toString() ? `?${params.toString()}` : '';
-  const res = await fetchWithAuth(token, `${base(companyId)}/companies/${companyId}/chats${qs}`);
-  if (!res.ok) throw new Error('Failed to fetch chats');
-  return res.json() as Promise<ChatListResult>;
+  return getOrFail<ChatListResult>(
+    token,
+    `${base(companyId)}/companies/${companyId}/chats${qs}`,
+    'Failed to fetch chats',
+  );
 }
 
 export async function fetchChatThread(
@@ -368,12 +376,11 @@ export async function fetchChatThread(
 ): Promise<ChatThreadResult> {
   const params = new URLSearchParams({ spaceId });
   if (pageToken) params.set('pageToken', pageToken);
-  const res = await fetchWithAuth(
+  return getOrFail<ChatThreadResult>(
     token,
     `${base(companyId)}/companies/${companyId}/chat-thread?${params.toString()}`,
+    'Failed to fetch chat thread',
   );
-  if (!res.ok) throw new Error('Failed to fetch chat thread');
-  return res.json() as Promise<ChatThreadResult>;
 }
 
 /**
@@ -390,24 +397,8 @@ async function patchState(
   url: string,
   body?: Record<string, unknown>,
 ): Promise<void> {
-  const res = await fetchWithAuth(token, url, {
-    method: 'PATCH',
-    ...(body && {
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    }),
-  });
-  if (res.ok) return;
-  let detail = '';
-  try {
-    const parsed = (await res.json()) as { message?: string | string[] };
-    detail = Array.isArray(parsed.message)
-      ? parsed.message.join(', ')
-      : (parsed.message ?? '');
-  } catch {
-    // non-JSON error body — fall back to the status code
-  }
-  throw new Error(detail || `Request failed (${res.status})`);
+  // A failure throws the server's message, else `Request failed (<status>)` (client.ts).
+  await http({ method: 'PATCH', url, data: body, token });
 }
 
 // Outlook message ids are long and, unlike Gmail's hex ids, can carry characters
@@ -487,18 +478,22 @@ export async function fetchUnreadCount(
   token: string,
   companyId: number,
 ): Promise<{ count: number }> {
-  const res = await fetchWithAuth(token, `${base(companyId)}/companies/${companyId}/unread-count`);
-  if (!res.ok) throw new Error('Failed to fetch unread count');
-  return res.json() as Promise<{ count: number }>;
+  return getOrFail<{ count: number }>(
+    token,
+    `${base(companyId)}/companies/${companyId}/unread-count`,
+    'Failed to fetch unread count',
+  );
 }
 
 export async function fetchUncompletedCount(
   token: string,
   companyId: number,
 ): Promise<{ count: number }> {
-  const res = await fetchWithAuth(token, `${base(companyId)}/companies/${companyId}/uncompleted-count`);
-  if (!res.ok) throw new Error('Failed to fetch uncompleted count');
-  return res.json() as Promise<{ count: number }>;
+  return getOrFail<{ count: number }>(
+    token,
+    `${base(companyId)}/companies/${companyId}/uncompleted-count`,
+    'Failed to fetch uncompleted count',
+  );
 }
 
 /**
@@ -617,9 +612,11 @@ export interface InboxSummary {
 }
 
 export async function fetchInboxSummary(token: string): Promise<InboxSummary> {
-  const res = await fetchWithAuth(token, `${API}/communications/inbox-summary`);
-  if (!res.ok) throw new Error('Failed to fetch inbox summary');
-  return res.json() as Promise<InboxSummary>;
+  return getOrFail<InboxSummary>(
+    token,
+    `${API}/communications/inbox-summary`,
+    'Failed to fetch inbox summary',
+  );
 }
 
 export async function sendEmail(
@@ -670,6 +667,7 @@ export async function sendEmail(
 
   const url = `${base(companyId)}/companies/${companyId}/send`;
 
+  // XHR, not axios: an upload with progress — left exactly as it was.
   // XHR rather than fetch: attachments run to 250 MB each, and fetch still has no
   // upload-progress event. Everything else (auth header, JSON error shape) is
   // kept identical to `fetchWithAuth` so callers can't tell the difference.
@@ -725,23 +723,23 @@ export async function sendChatMessage(
   text: string,
   quote?: { quotedMessageName: string; quotedMessageLastUpdateTime: string },
 ): Promise<ChatMessage> {
-  const res = await fetchWithAuth(token, `${base(companyId)}/companies/${companyId}/chat-messages`, {
+  return http<ChatMessage>({
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ spaceId, text, ...quote }),
+    url: `${base(companyId)}/companies/${companyId}/chat-messages`,
+    data: { spaceId, text, ...quote },
+    token,
+    errorMessage: 'Failed to send chat message',
   });
-  if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { message?: string };
-    throw new Error(body.message ?? 'Failed to send chat message');
-  }
-  return res.json() as Promise<ChatMessage>;
 }
 
 export async function disconnectGmail(token: string, companyId: number): Promise<void> {
-  const res = await fetchWithAuth(token, `${base(companyId)}/companies/${companyId}/disconnect`, {
+  await http({
     method: 'DELETE',
+    url: `${base(companyId)}/companies/${companyId}/disconnect`,
+    token,
+    errorMessage: 'Failed to disconnect Gmail',
+    serverMessage: false,
   });
-  if (!res.ok) throw new Error('Failed to disconnect Gmail');
 }
 
 type Disposition = 'inline' | 'attachment';

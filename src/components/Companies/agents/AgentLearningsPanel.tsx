@@ -4,8 +4,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import type { LearningKind } from '@/api/agents';
-import { useAgentLearnings } from '@/hooks/useAgentLearnings';
-import { useAgentLearningActions } from '@/hooks/useAgentLearningActions';
+import { useAgentLearnings } from '@/hooks/agents/useAgentLearnings';
+import { useAgentLearningActions } from '@/hooks/agents/useAgentLearningActions';
 
 const KIND_LABEL: Record<LearningKind, string> = {
   RULE: 'Rule',

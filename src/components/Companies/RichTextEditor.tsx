@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
+import { ToolBtn } from './rich-text/ToolBtn';
 
 interface RichTextEditorProps {
   html: string;
@@ -62,36 +63,6 @@ function isEmptyHtml(html: string): boolean {
       .replace(/&nbsp;/gi, '')
       .replace(/<[^>]+>/g, '')
       .trim() === ''
-  );
-}
-
-// A toolbar button that runs a formatting command. mousedown-preventDefault
-// stops the editor from losing its selection when the button is pressed.
-// `active` highlights the button when that formatting is on at the caret.
-function ToolBtn({
-  onRun,
-  title,
-  active,
-  children,
-}: {
-  onRun: () => void;
-  title: string;
-  active?: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon"
-      aria-pressed={active}
-      className={`h-7 w-7 ${active ? 'bg-accent text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
-      title={title}
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={onRun}
-    >
-      {children}
-    </Button>
   );
 }
 

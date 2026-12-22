@@ -1,4 +1,4 @@
-import { fetchWithAuth } from './client';
+import { http } from './client';
 import type { CustomColumnType } from '@/lib/custom-columns';
 
 /**
@@ -58,17 +58,6 @@ export interface BankCategory {
 
 const base = (companyId: number) => `/api/companies/${companyId}/bank-transactions`;
 
-async function call<T>(token: string, url: string, init: RequestInit, fallback: string) {
-  const res = await fetchWithAuth(token, url, init);
-  if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { message?: string | string[] };
-    const msg = Array.isArray(body.message) ? body.message.join(', ') : body.message;
-    throw new Error(msg || fallback);
-  }
-  if (res.status === 204) return undefined as T;
-  return (await res.json()) as T;
-}
-
 export function fetchBankTransactions(
   token: string,
   companyId: number,
@@ -77,33 +66,30 @@ export function fetchBankTransactions(
 ): Promise<BankTransactionPage> {
   const params = new URLSearchParams({ offset: String(offset), limit: '100' });
   if (q.trim()) params.set('q', q.trim());
-  return call(token, `${base(companyId)}?${params}`, {}, 'Failed to load bank transactions');
+  return http({ url: `${base(companyId)}?${params}`, token, errorMessage: 'Failed to load bank transactions' });
 }
 
 export function fetchBankCategories(token: string, companyId: number): Promise<BankCategory[]> {
-  return call(token, `${base(companyId)}/categories`, {}, 'Failed to load categories');
+  return http({ url: `${base(companyId)}/categories`, token, errorMessage: 'Failed to load categories' });
 }
 
-export function editBankTransaction(
+export async function editBankTransaction(
   token: string,
   companyId: number,
   id: number,
   body: { name?: string; category?: string; scope: 'ALWAYS' | 'ONCE' },
 ): Promise<void> {
-  return call(
+  await http({
+    method: 'PATCH',
+    url: `${base(companyId)}/${id}`,
+    data: body,
     token,
-    `${base(companyId)}/${id}`,
-    {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    },
-    'Could not save the change',
-  );
+    errorMessage: 'Could not save the change',
+  });
 }
 
 export function fetchBankColumns(token: string, companyId: number): Promise<BankColumn[]> {
-  return call(token, `${base(companyId)}/custom-columns`, {}, 'Failed to load the columns');
+  return http({ url: `${base(companyId)}/custom-columns`, token, errorMessage: 'Failed to load the columns' });
 }
 
 /** One cell of a transaction / split; answers the row's cells. */
@@ -114,16 +100,13 @@ export function saveBankAnswer(
   columnId: number,
   body: { value: string | null; dropDownId: number | null },
 ): Promise<Record<number, BankCell>> {
-  return call(
+  return http({
+    method: 'PUT',
+    url: `${base(companyId)}/${id}/custom/${columnId}`,
+    data: body,
     token,
-    `${base(companyId)}/${id}/custom/${columnId}`,
-    {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    },
-    'Could not save the answer',
-  );
+    errorMessage: 'Could not save the answer',
+  });
 }
 
 /** step11 part 6: a transaction's own description ('' = back to the bank's); answers it. */
@@ -133,14 +116,11 @@ export function saveBankMemo(
   id: number,
   memo: string,
 ): Promise<{ memo: string | null }> {
-  return call(
+  return http({
+    method: 'PATCH',
+    url: `${base(companyId)}/${id}/memo`,
+    data: { memo },
     token,
-    `${base(companyId)}/${id}/memo`,
-    {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ memo }),
-    },
-    'Could not save the description',
-  );
+    errorMessage: 'Could not save the description',
+  });
 }

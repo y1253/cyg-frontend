@@ -9,8 +9,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { useTasks } from "@/hooks/useTasks";
-import { useCreateSchedule } from "@/hooks/useTaskSchedules";
+import { useTasks } from '@/hooks/tasks/useTasks';
+import { useCreateSchedule } from '@/hooks/tasks/useCreateSchedule';
 import type { CycleType } from "@/api/taskSchedules";
 import { MonthDaySelect } from "@/components/ui/MonthDaySelect";
 import { WEEKDAYS, ORDINALS, MONTHS, monthDayLabel, DEFAULT_TIME_OF_DAY } from "@/lib/cycle";

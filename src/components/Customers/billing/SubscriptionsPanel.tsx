@@ -5,11 +5,13 @@ import type { SubscriptionFilter } from '@/api/customerBilling';
 import { Button } from '@/components/ui/button';
 import { SearchInput } from '@/components/ui/SearchInput';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { useSubscriptions } from '@/hooks/useSubscriptions';
+import { useSubscriptions } from '@/hooks/billing/useSubscriptions';
 import { fmtAgo } from '../customer-format';
 import { SUBSCRIPTION_FILTERS, periodText, priceText } from './billing-format';
 import { PlanCard } from './PlanCard';
-import { AccessBadge, TrialUsageList, UsageChip } from './SubscriptionBits';
+import { AccessBadge } from './AccessBadge';
+import { TrialUsageList } from './TrialUsageList';
+import { UsageChip } from './UsageChip';
 
 /**
  * ADMIN: the Plan card, then every customer's subscription — what they can use right now,

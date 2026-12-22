@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { FileText, Loader2 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { transcribeWhatsAppVoice, type WhatsAppItem } from '@/api/whatsapp';
-import { useAiConfig } from '@/hooks/useAiConfig';
+import { useAiConfig } from '@/hooks/ai/useAiConfig';
 
 /**
  * What a client said in a voice note, as text.

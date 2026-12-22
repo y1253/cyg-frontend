@@ -1,8 +1,8 @@
 import { Loader2, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/context/AuthContext';
-import { useQboPull } from '@/hooks/useQboPull';
-import { useQuickBooksStatus } from '@/hooks/useQuickBooks';
+import { useQboPull } from '@/hooks/quickbooks/useQboPull';
+import { useQuickBooksStatus } from '@/hooks/quickbooks/useQuickBooksStatus';
 import { isSuperAdmin } from '@/lib/roles';
 
 /**

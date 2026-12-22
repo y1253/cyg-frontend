@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { Check, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { useAgentRules } from '@/hooks/useAgentRules';
-import { useAgentRuleActions } from '@/hooks/useAgentRuleActions';
+import { useAgentRules } from '@/hooks/agents/useAgentRules';
+import { useAgentRuleActions } from '@/hooks/agents/useAgentRuleActions';
 
 /**
  * step12: rules staff give the agents — the company's (`agentId: null`; every agent of

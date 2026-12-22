@@ -4,13 +4,15 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { SearchInput } from '@/components/ui/SearchInput';
-import {
-  useContacts, useCreateContact, useDeleteContact, useUpdateContact,
-} from '@/hooks/useContacts';
+import { useContacts } from '@/hooks/companies/useContacts';
+import { useCreateContact } from '@/hooks/companies/useCreateContact';
+import { useDeleteContact } from '@/hooks/companies/useDeleteContact';
+import { useUpdateContact } from '@/hooks/companies/useUpdateContact';
 import { formatE164 } from '@/lib/phone';
 import type { Contact, ContactInput } from '@/api/contacts';
 import { FolderTabs } from './FolderTabs';
 import { StickyCommsBar } from './StickyCommsBar';
+import { ConfirmDeleteContact } from './ConfirmDeleteContact';
 import { ContactEditDialog } from './ContactEditDialog';
 
 /**
@@ -254,7 +256,7 @@ export function ContactsPanel({
       />
 
       {confirmDelete && (
-        <ConfirmDelete
+        <ConfirmDeleteContact
           contact={confirmDelete}
           pending={remove.isPending}
           onCancel={() => setConfirmDelete(null)}
@@ -266,44 +268,6 @@ export function ContactsPanel({
         />
       )}
     </>
-  );
-}
-
-function ConfirmDelete({
-  contact,
-  pending,
-  onCancel,
-  onConfirm,
-}: {
-  contact: Contact;
-  pending: boolean;
-  onCancel: () => void;
-  onConfirm: () => void;
-}) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div className="w-full max-w-sm rounded-lg border bg-background p-4 shadow-xl">
-        <h3 className="text-sm font-semibold">Delete {contact.name}?</h3>
-        <p className="mt-1.5 text-xs text-muted-foreground">
-          Their calls and texts stay in the inbox — they will just show the number again.
-          {contact.autoSource &&
-            ' This contact comes from the Details tab, so saving that section will bring it back.'}
-        </p>
-        <div className="mt-4 flex justify-end gap-2">
-          <Button variant="outline" size="sm" onClick={onCancel}>
-            Cancel
-          </Button>
-          <Button
-            size="sm"
-            className="bg-destructive text-white hover:bg-destructive/90"
-            disabled={pending}
-            onClick={onConfirm}
-          >
-            {pending ? 'Deleting…' : 'Delete'}
-          </Button>
-        </div>
-      </div>
-    </div>
   );
 }
 

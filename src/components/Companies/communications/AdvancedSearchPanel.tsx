@@ -8,17 +8,11 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import {
   EMPTY_FILTERS,
   activeFilterCount,
   type SearchFilters,
 } from './search-filters';
+import { FilterDropdown } from './FilterDropdown';
 
 // base-ui's Select renders the raw value in the trigger unless it is given an
 // `items` label map — see the note in ./types.ts.
@@ -50,37 +44,6 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
       <Label className="text-xs text-muted-foreground">{label}</Label>
       {children}
     </div>
-  );
-}
-
-function Dropdown<T extends string>({
-  value,
-  onChange,
-  items,
-  className,
-}: {
-  value: T;
-  onChange: (v: T) => void;
-  items: Record<string, string>;
-  className?: string;
-}) {
-  return (
-    <Select
-      items={items}
-      value={value}
-      onValueChange={(v) => onChange(((v as T) ?? value) as T)}
-    >
-      <SelectTrigger size="sm" className={className}>
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {Object.entries(items).map(([v, label]) => (
-          <SelectItem key={v} value={v}>
-            {label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
   );
 }
 
@@ -169,7 +132,7 @@ export function AdvancedSearchPanel({
           {isEmail && (
             <Row label="Size">
               <div className="flex items-center gap-2">
-                <Dropdown
+                <FilterDropdown
                   value={draft.sizeOp}
                   onChange={(v) => set('sizeOp', v)}
                   items={SIZE_OPS}
@@ -181,7 +144,7 @@ export function AdvancedSearchPanel({
                   inputMode="decimal"
                   className="flex-1"
                 />
-                <Dropdown
+                <FilterDropdown
                   value={draft.sizeUnit}
                   onChange={(v) => set('sizeUnit', v)}
                   items={SIZE_UNITS}
@@ -193,7 +156,7 @@ export function AdvancedSearchPanel({
 
           <Row label="Date within">
             <div className="flex items-center gap-2">
-              <Dropdown
+              <FilterDropdown
                 value={draft.within}
                 onChange={(v) => set('within', v)}
                 items={WITHINS}
@@ -233,7 +196,7 @@ export function AdvancedSearchPanel({
 
           {isEmail && (
             <Row label="Search">
-              <Dropdown value={draft.scope} onChange={(v) => set('scope', v)} items={SCOPES} />
+              <FilterDropdown value={draft.scope} onChange={(v) => set('scope', v)} items={SCOPES} />
             </Row>
           )}
 

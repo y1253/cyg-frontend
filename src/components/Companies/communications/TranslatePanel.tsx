@@ -1,5 +1,5 @@
 import { Languages, Loader2 } from 'lucide-react';
-import { useAiConfig } from '@/hooks/useAiConfig';
+import { useAiConfig } from '@/hooks/ai/useAiConfig';
 
 /**
  * One received message, in English, shown UNDER the original.

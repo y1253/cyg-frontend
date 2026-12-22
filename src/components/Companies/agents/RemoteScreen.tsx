@@ -8,7 +8,7 @@ import {
 } from 'react';
 import { MonitorPlay } from 'lucide-react';
 import { picturePointClamped } from '@/lib/picture-point';
-import type { AgentBrowserStream, MouseButton } from '@/hooks/useAgentBrowserStream';
+import type { AgentBrowserStream, MouseButton } from '@/hooks/agents/useAgentBrowserStream';
 import { cn } from '@/lib/utils';
 
 /** Two presses this close (ms, px) are a double (or triple) click. */

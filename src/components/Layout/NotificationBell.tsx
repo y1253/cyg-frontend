@@ -6,10 +6,10 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover';
 import { useNotifications } from '@/context/NotificationContext';
-import { useInboxSummary } from '@/hooks/useInboxSummary';
+import { useInboxSummary } from '@/hooks/communications/useInboxSummary';
 import { dismissUnreadFeedItem } from '@/lib/unreadFeedDismiss';
-import { useMarkFeedItemRead } from '@/hooks/useMarkFeedItemRead';
-import { useReturnCall } from '@/hooks/useReturnCall';
+import { useMarkFeedItemRead } from '@/hooks/communications/useMarkFeedItemRead';
+import { useReturnCall } from '@/hooks/communications/useReturnCall';
 import { NotificationPanel } from './NotificationPanel';
 import { NotificationSettings } from './NotificationSettings';
 import { badgeLabel, pendingOpenFromFeedItem } from './unread-feed';

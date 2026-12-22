@@ -11,14 +11,12 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { timezoneItems, timezoneOptions } from '@/lib/timezones';
-import {
-  useCompanyPhoneSettings,
-  useResetCompanyPhoneSettings,
-  useUpdateCompanyPhoneSettings,
-} from '@/hooks/usePhoneSettings';
+import { useCompanyPhoneSettings } from '@/hooks/phone/useCompanyPhoneSettings';
+import { useResetCompanyPhoneSettings } from '@/hooks/phone/useResetCompanyPhoneSettings';
+import { useUpdateCompanyPhoneSettings } from '@/hooks/phone/useUpdateCompanyPhoneSettings';
 import type { PhoneSettingsOverrides, WeeklyHours } from '@/api/phoneSettings';
 import { PhoneHoursEditor } from '@/components/CompanySettings/PhoneHoursEditor';
-import { usePhoneAudio } from '@/hooks/usePhoneAudio';
+import { usePhoneAudio } from '@/hooks/phone/usePhoneAudio';
 import { summariseWeek } from '@/lib/weekly-hours';
 import { MessageField } from '@/components/CompanySettings/MessageField';
 import { renderPreview } from '@/lib/message-preview';

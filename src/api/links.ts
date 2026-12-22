@@ -1,8 +1,4 @@
-import { fetchWithAuth } from './client';
-
-const API = '/api';
-
-const JSON_HEADERS = { 'Content-Type': 'application/json' };
+import { APIClient, http } from './client';
 
 export interface CompanyLink {
   id: number;
@@ -19,15 +15,18 @@ export interface CompanyLink {
   sortOrder: number;
 }
 
-export async function fetchLinks(token: string, companyId: number): Promise<CompanyLink[]> {
-  const res = await fetchWithAuth(token, `${API}/links/company/${companyId}`, {
-    headers: JSON_HEADERS,
+const links = new APIClient<CompanyLink>('/api/links');
+
+export function fetchLinks(token: string, companyId: number): Promise<CompanyLink[]> {
+  return http({
+    url: `/api/links/company/${companyId}`,
+    token,
+    errorMessage: 'Failed to fetch links',
+    serverMessage: false,
   });
-  if (!res.ok) throw new Error('Failed to fetch links');
-  return res.json() as Promise<CompanyLink[]>;
 }
 
-export async function createLink(
+export function createLink(
   token: string,
   data: {
     companyId: number;
@@ -38,19 +37,10 @@ export async function createLink(
     note?: string;
   },
 ): Promise<CompanyLink> {
-  const res = await fetchWithAuth(token, `${API}/links`, {
-    method: 'POST',
-    headers: JSON_HEADERS,
-    body: JSON.stringify(data),
-  });
-  if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { message?: string };
-    throw new Error(body.message ?? 'Failed to create link');
-  }
-  return res.json() as Promise<CompanyLink>;
+  return links.post(data, { token, errorMessage: 'Failed to create link' });
 }
 
-export async function updateLink(
+export function updateLink(
   token: string,
   id: number,
   data: {
@@ -61,43 +51,24 @@ export async function updateLink(
     note?: string;
   },
 ): Promise<CompanyLink> {
-  const res = await fetchWithAuth(token, `${API}/links/${id}`, {
-    method: 'PATCH',
-    headers: JSON_HEADERS,
-    body: JSON.stringify(data),
-  });
-  if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { message?: string };
-    throw new Error(body.message ?? 'Failed to update link');
-  }
-  return res.json() as Promise<CompanyLink>;
+  return links.patch(id, data, { token, errorMessage: 'Failed to update link' });
 }
 
 /** Persist a drag-reorder. `ids` is the company's links in their new order. */
-export async function reorderLinks(
+export function reorderLinks(
   token: string,
   companyId: number,
   ids: number[],
 ): Promise<CompanyLink[]> {
-  const res = await fetchWithAuth(token, `${API}/links/reorder`, {
+  return http({
     method: 'PATCH',
-    headers: JSON_HEADERS,
-    body: JSON.stringify({ companyId, ids }),
+    url: '/api/links/reorder',
+    data: { companyId, ids },
+    token,
+    errorMessage: 'Failed to reorder links',
   });
-  if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { message?: string };
-    throw new Error(body.message ?? 'Failed to reorder links');
-  }
-  return res.json() as Promise<CompanyLink[]>;
 }
 
-export async function deleteLink(token: string, id: number): Promise<void> {
-  const res = await fetchWithAuth(token, `${API}/links/${id}`, {
-    method: 'DELETE',
-    headers: JSON_HEADERS,
-  });
-  if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { message?: string };
-    throw new Error(body.message ?? 'Failed to delete link');
-  }
+export function deleteLink(token: string, id: number): Promise<void> {
+  return links.delete(id, { token, errorMessage: 'Failed to delete link' });
 }

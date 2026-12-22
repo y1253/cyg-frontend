@@ -1,4 +1,4 @@
-import { fetchWithAuth } from './client';
+import { http, httpBlob } from './client';
 
 const API = '/api';
 
@@ -58,13 +58,16 @@ export interface CompanyFileFolder {
   attachments: CompanyAttachmentFile[];
 }
 
-export async function fetchCompanyFiles(
+export function fetchCompanyFiles(
   token: string,
   companyId: number,
 ): Promise<{ folders: CompanyFileFolder[] }> {
-  const res = await fetchWithAuth(token, `${API}/companies/${companyId}/files`);
-  if (!res.ok) throw new Error('Failed to load the attachments');
-  return res.json() as Promise<{ folders: CompanyFileFolder[] }>;
+  return http<{ folders: CompanyFileFolder[] }>({
+    url: `${API}/companies/${companyId}/files`,
+    token,
+    errorMessage: 'Failed to load the attachments',
+    serverMessage: false,
+  });
 }
 
 export type CompanyFileKind = 'statements' | 'attachments';
@@ -79,9 +82,7 @@ const fileUrl = (companyId: number, kind: CompanyFileKind, id: number, download:
 async function openBlobUrl(token: string, path: string): Promise<void> {
   const tab = window.open('', '_blank');
   try {
-    const res = await fetchWithAuth(token, path);
-    if (!res.ok) throw new Error('The file is no longer available');
-    const url = URL.createObjectURL(await res.blob());
+    const url = URL.createObjectURL(await fileBlob(token, path));
     if (tab) tab.location.href = url;
     else window.location.href = url;
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
@@ -91,11 +92,19 @@ async function openBlobUrl(token: string, path: string): Promise<void> {
   }
 }
 
+/** A guarded file's bytes. */
+function fileBlob(token: string, path: string): Promise<Blob> {
+  return httpBlob({
+    url: path,
+    token,
+    errorMessage: 'The file is no longer available',
+    serverMessage: false,
+  });
+}
+
 /** Saves a guarded file url under `filename`. */
 async function downloadBlobUrl(token: string, path: string, filename: string): Promise<void> {
-  const res = await fetchWithAuth(token, path);
-  if (!res.ok) throw new Error('The file is no longer available');
-  const url = URL.createObjectURL(await res.blob());
+  const url = URL.createObjectURL(await fileBlob(token, path));
   const a = document.createElement('a');
   a.href = url;
   a.download = filename;
@@ -167,7 +176,7 @@ export interface FileDateRange {
   to?: string;
 }
 
-export async function fetchChannelFiles(
+export function fetchChannelFiles(
   token: string,
   companyId: number,
   channel: FileChannel,
@@ -179,12 +188,12 @@ export async function fetchChannelFiles(
   if (range.from) params.set('from', range.from);
   if (range.to) params.set('to', range.to);
   const qs = params.size ? `?${params}` : '';
-  const res = await fetchWithAuth(
+  return http<ChannelFilesPage>({
+    url: `${API}/companies/${companyId}/files/channels/${channel.toLowerCase()}${qs}`,
     token,
-    `${API}/companies/${companyId}/files/channels/${channel.toLowerCase()}${qs}`,
-  );
-  if (!res.ok) throw new Error('Failed to load the files');
-  return res.json() as Promise<ChannelFilesPage>;
+    errorMessage: 'Failed to load the files',
+    serverMessage: false,
+  });
 }
 
 const channelFileUrl = (companyId: number, source: ChannelFileSource, download: boolean) =>

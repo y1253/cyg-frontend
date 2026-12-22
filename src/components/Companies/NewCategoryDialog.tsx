@@ -18,7 +18,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import type { CategoryType } from '@/api/customerNames';
-import { useCreateCategory } from '@/hooks/useRulesCatalog';
+import { useCreateCategory } from '@/hooks/customer-rules/useCreateCategory';
 
 const TYPES: Record<CategoryType, string> = {
   ASSET: 'Asset',

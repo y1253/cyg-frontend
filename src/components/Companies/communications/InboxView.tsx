@@ -185,6 +185,7 @@ export function InboxView({
   const [bulkAction, setBulkAction] = useState<'complete' | 'uncomplete' | null>(null);
   // Leaving the inbox (folder switch) exits selection mode and drops the picks.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setSelectionMode(false);
     setSelectedIds(new Set());
   }, [selectedLabel]);

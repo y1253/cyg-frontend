@@ -1,7 +1,5 @@
-import { fetchWithAuth } from './client';
+import { APIClient, http, isApiStatus } from './client';
 import { ReleaseLockedError } from './phone';
-
-const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
 /** A number customers text receipts to (`IntakeNumber`). Rows are history: released, never deleted. */
 export interface IntakeNumber {
@@ -29,35 +27,26 @@ export type IntakeWhatsAppStatus = 'PENDING_CODE' | 'VERIFYING' | 'CONNECTED' | 
 export const isWhatsAppSettingUp = (n: IntakeNumber) =>
   n.whatsappStatus === 'PENDING_CODE' || n.whatsappStatus === 'VERIFYING';
 
-async function failure(res: Response, fallback: string): Promise<Error> {
-  const body = (await res.json().catch(() => ({}))) as { message?: string | string[] };
-  const message = Array.isArray(body.message) ? body.message.join(', ') : body.message;
-  return new Error(message ?? fallback);
-}
+const intakeNumbers = new APIClient<IntakeNumber>('/api/intake-numbers');
 
-export async function fetchIntakeNumbers(token: string): Promise<IntakeNumber[]> {
-  const res = await fetchWithAuth(token, '/api/intake-numbers', { headers: JSON_HEADERS });
-  if (!res.ok) throw await failure(res, 'Failed to load the numbers');
-  return res.json() as Promise<IntakeNumber[]>;
+export function fetchIntakeNumbers(token: string): Promise<IntakeNumber[]> {
+  return intakeNumbers.getAll({ token, errorMessage: 'Failed to load the numbers' });
 }
 
 /** Buys the number on SignalWire and lists it on cygfinance.com. Irreversible and billable. */
-export async function buyIntakeNumber(
+export function buyIntakeNumber(
   token: string,
   data: { phoneNumber: string; region?: string | null; country?: string; label?: string },
 ): Promise<IntakeNumber> {
-  const res = await fetchWithAuth(token, '/api/intake-numbers', {
-    method: 'POST',
-    headers: JSON_HEADERS,
-    body: JSON.stringify({
+  return intakeNumbers.post(
+    {
       phoneNumber: data.phoneNumber,
       ...(data.region ? { region: data.region } : {}),
       ...(data.country ? { country: data.country } : {}),
       ...(data.label ? { label: data.label } : {}),
-    }),
-  });
-  if (!res.ok) throw await failure(res, 'Failed to buy the number');
-  return res.json() as Promise<IntakeNumber>;
+    },
+    { token, errorMessage: 'Failed to buy the number' },
+  );
 }
 
 /**
@@ -65,34 +54,40 @@ export async function buyIntakeNumber(
  * `ReleaseLockedError`; `deferIfLocked` takes it off the site now and releases it later.
  */
 export async function releaseIntakeNumber(token: string, id: number, deferIfLocked = false): Promise<void> {
-  const res = await fetchWithAuth(
-    token,
-    `/api/intake-numbers/${id}${deferIfLocked ? '?deferIfLocked=true' : ''}`,
-    { method: 'DELETE', headers: JSON_HEADERS },
-  );
-  if (res.ok) return;
-  if (res.status === 409) {
-    const body = (await res
-      .clone()
-      .json()
-      .catch(() => ({}))) as { code?: string; releasableAt?: string; message?: string };
-    if (body.code === 'RELEASE_LOCKED' && body.releasableAt) {
-      throw new ReleaseLockedError(body.message ?? 'SignalWire cannot release this number yet', body.releasableAt);
+  try {
+    await http<unknown>({
+      method: 'DELETE',
+      url: `/api/intake-numbers/${id}${deferIfLocked ? '?deferIfLocked=true' : ''}`,
+      token,
+      errorMessage: 'Failed to disconnect the number',
+    });
+  } catch (e) {
+    if (isApiStatus(e, 409)) {
+      const body = (e.body ?? {}) as { code?: string; releasableAt?: string; message?: string };
+      if (body.code === 'RELEASE_LOCKED' && body.releasableAt) {
+        throw new ReleaseLockedError(body.message ?? 'SignalWire cannot release this number yet', body.releasableAt);
+      }
     }
+    throw e;
   }
-  throw await failure(res, 'Failed to disconnect the number');
 }
 
 /** Customers can WhatsApp this number too (texts keep working). Answers with its new state. */
-export async function enableIntakeWhatsApp(token: string, id: number): Promise<IntakeNumber> {
-  const res = await fetchWithAuth(token, `/api/intake-numbers/${id}/whatsapp`, { method: 'POST', headers: JSON_HEADERS });
-  if (!res.ok) throw await failure(res, 'Failed to turn WhatsApp on');
-  return res.json() as Promise<IntakeNumber>;
+export function enableIntakeWhatsApp(token: string, id: number): Promise<IntakeNumber> {
+  return http<IntakeNumber>({
+    method: 'POST',
+    url: `/api/intake-numbers/${id}/whatsapp`,
+    token,
+    errorMessage: 'Failed to turn WhatsApp on',
+  });
 }
 
 /** WhatsApp off for this number; customers can still text it. */
-export async function disableIntakeWhatsApp(token: string, id: number): Promise<IntakeNumber> {
-  const res = await fetchWithAuth(token, `/api/intake-numbers/${id}/whatsapp`, { method: 'DELETE', headers: JSON_HEADERS });
-  if (!res.ok) throw await failure(res, 'Failed to turn WhatsApp off');
-  return res.json() as Promise<IntakeNumber>;
+export function disableIntakeWhatsApp(token: string, id: number): Promise<IntakeNumber> {
+  return http<IntakeNumber>({
+    method: 'DELETE',
+    url: `/api/intake-numbers/${id}/whatsapp`,
+    token,
+    errorMessage: 'Failed to turn WhatsApp off',
+  });
 }

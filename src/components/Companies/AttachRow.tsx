@@ -1,7 +1,7 @@
 import { useRef, type ReactNode } from 'react';
 import { Paperclip } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { AttachmentChips } from './ComposerBits';
+import { AttachmentChips } from './AttachmentChips';
 
 /**
  * The attachment block every composer carries: a hidden file input, the Attach

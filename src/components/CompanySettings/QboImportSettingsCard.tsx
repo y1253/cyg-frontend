@@ -1,10 +1,8 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
-import {
-  useQboImportSettings,
-  useUpdateQboImportSettings,
-} from '@/hooks/useQboImportSettings';
+import { useQboImportSettings } from '@/hooks/quickbooks/useQboImportSettings';
+import { useUpdateQboImportSettings } from '@/hooks/quickbooks/useUpdateQboImportSettings';
 
 /**
  * step11 part 2 (2026-11-26): the QuickBooks import's one firm-wide switch. Off (default) =

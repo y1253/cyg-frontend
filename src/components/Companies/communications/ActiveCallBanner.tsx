@@ -27,6 +27,8 @@ export function ActiveCallBanner({ call }: { call: ActiveCall }) {
     return () => clearInterval(id);
   }, []);
 
+  // Re-read on every render on purpose: the 1 s `tick` above re-renders this banner.
+  // eslint-disable-next-line react-hooks/purity
   const elapsed = base.sec + Math.floor((Date.now() - base.at) / 1000);
   const ringing = call.direction === 'inbound' && call.state === 'ringing';
   const who = call.isViewer ? 'You' : call.userName;

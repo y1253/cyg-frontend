@@ -1,8 +1,6 @@
-import { fetchWithAuth } from './client';
+import { APIClient, http } from './client';
 
 const BASE = '/api/task-schedules';
-
-const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
 export type CycleType = 'DAYS' | 'MONTHLY_DATE' | 'WEEKLY_DAY' | 'MONTHLY_WEEKDAY' | 'QUARTERLY' | 'YEARLY';
 
@@ -27,13 +25,18 @@ export interface AppTaskSchedule {
   task: { id: number; title: string; description: string | null; canBeDisabled: boolean; orderNumber: number | null };
 }
 
-export async function fetchSchedulesByCompany(token: string, companyId: number): Promise<AppTaskSchedule[]> {
-  const res = await fetchWithAuth(token, `${BASE}?companyId=${companyId}`);
-  if (!res.ok) throw new Error('Failed to load schedules');
-  return res.json();
+const schedules = new APIClient<AppTaskSchedule>(BASE);
+
+export function fetchSchedulesByCompany(token: string, companyId: number): Promise<AppTaskSchedule[]> {
+  return http({
+    url: `${BASE}?companyId=${companyId}`,
+    token,
+    errorMessage: 'Failed to load schedules',
+    serverMessage: false,
+  });
 }
 
-export async function createSchedule(
+export function createSchedule(
   token: string,
   data: {
     taskId: number;
@@ -47,19 +50,10 @@ export async function createSchedule(
     timeOfDay?: string;
   },
 ): Promise<AppTaskSchedule> {
-  const res = await fetchWithAuth(token, BASE, {
-    method: 'POST',
-    headers: JSON_HEADERS,
-    body: JSON.stringify(data),
-  });
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body.message ?? 'Failed to create schedule');
-  }
-  return res.json();
+  return schedules.post(data, { token, errorMessage: 'Failed to create schedule' });
 }
 
-export async function updateSchedule(
+export function updateSchedule(
   token: string,
   id: number,
   data: {
@@ -72,49 +66,38 @@ export async function updateSchedule(
     timeOfDay?: string;
   },
 ): Promise<AppTaskSchedule> {
-  const res = await fetchWithAuth(token, `${BASE}/${id}`, {
+  return schedules.patch(id, data, { token, errorMessage: 'Failed to update schedule' });
+}
+
+export function toggleSchedule(token: string, id: number): Promise<AppTaskSchedule> {
+  return http({
     method: 'PATCH',
-    headers: JSON_HEADERS,
-    body: JSON.stringify(data),
+    url: `${BASE}/${id}/toggle`,
+    token,
+    errorMessage: 'Failed to toggle schedule',
   });
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body.message ?? 'Failed to update schedule');
-  }
-  return res.json();
 }
 
-export async function toggleSchedule(token: string, id: number): Promise<AppTaskSchedule> {
-  const res = await fetchWithAuth(token, `${BASE}/${id}/toggle`, { method: 'PATCH' });
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body.message ?? 'Failed to toggle schedule');
-  }
-  return res.json();
-}
-
-export async function toggleScheduleImportant(token: string, id: number): Promise<{ id: number; isImportant: boolean }> {
-  const res = await fetchWithAuth(token, `${BASE}/${id}/toggle-important`, { method: 'PATCH' });
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body.message ?? 'Failed to toggle important');
-  }
-  return res.json();
+export function toggleScheduleImportant(token: string, id: number): Promise<{ id: number; isImportant: boolean }> {
+  return http({
+    method: 'PATCH',
+    url: `${BASE}/${id}/toggle-important`,
+    token,
+    errorMessage: 'Failed to toggle important',
+  });
 }
 
 export async function updateScheduleUserNote(token: string, id: number, note: string | null): Promise<void> {
-  const res = await fetchWithAuth(token, `${BASE}/${id}/user-note`, {
+  await http({
     method: 'PATCH',
-    headers: JSON_HEADERS,
-    body: JSON.stringify({ note: note ?? undefined }),
+    url: `${BASE}/${id}/user-note`,
+    data: { note: note ?? undefined },
+    token,
+    errorMessage: 'Failed to update note',
+    serverMessage: false,
   });
-  if (!res.ok) throw new Error('Failed to update note');
 }
 
-export async function deleteSchedule(token: string, id: number): Promise<void> {
-  const res = await fetchWithAuth(token, `${BASE}/${id}`, { method: 'DELETE' });
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body.message ?? 'Failed to delete schedule');
-  }
+export function deleteSchedule(token: string, id: number): Promise<void> {
+  return schedules.delete(id, { token, errorMessage: 'Failed to delete schedule' });
 }

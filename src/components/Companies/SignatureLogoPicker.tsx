@@ -2,11 +2,9 @@ import { useRef, useState } from 'react';
 import { Ban, ImagePlus, Loader2 } from 'lucide-react';
 import { ConfirmRemoveButton } from '@/components/CompanySettings/ConfirmRemoveButton';
 import { SignatureImageThumb } from '@/components/CompanySettings/SignatureImageThumb';
-import {
-  useCompanySignatureImages,
-  useDeleteCompanySignatureImage,
-  useUploadCompanySignatureImage,
-} from '@/hooks/useEmailSignature';
+import { useCompanySignatureImages } from '@/hooks/gmail/useCompanySignatureImages';
+import { useDeleteCompanySignatureImage } from '@/hooks/gmail/useDeleteCompanySignatureImage';
+import { useUploadCompanySignatureImage } from '@/hooks/gmail/useUploadCompanySignatureImage';
 import { cn } from '@/lib/utils';
 import { NO_LOGO_ID } from './signature-logo';
 

@@ -1,5 +1,5 @@
-import { useMemo, useState, type ReactNode } from "react";
-import { ArrowRight, Eye, Pencil, Plus, Trash2 } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Eye, Plus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -11,35 +11,24 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { SearchInput } from "@/components/ui/SearchInput";
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectLabel,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { useCustomerRules } from "@/hooks/useCustomerRules";
+import { useCustomerRules } from '@/hooks/customer-rules/useCustomerRules';
 import {
   useChangeCustomerRule,
   type CustomerRuleChange,
-} from "@/hooks/useChangeCustomerRule";
-import type {
-  CustomerCategory,
-  CustomerItemRule,
-  CustomerNameRule,
-} from "@/api/customerRules";
+} from '@/hooks/customer-rules/useChangeCustomerRule';
+import type { CustomerItemRule, CustomerNameRule } from "@/api/customerRules";
 import { cn } from "@/lib/utils";
-import { useDebounced } from "@/hooks/useDebounced";
-import { useItemsPages, useNamesPages } from "@/hooks/useCustomerRulesPages";
+import { useDebounced } from '@/hooks/common/useDebounced';
+import { useItemsPages } from '@/hooks/customer-rules/useItemsPages';
+import { useNamesPages } from '@/hooks/customer-rules/useNamesPages';
 import { PayeesPanel } from "./PayeesPanel";
 import { CustomerNamesPanel } from "./CustomerNamesPanel";
 import { ReceiptItemsPanel } from "./ReceiptItemsPanel";
-import { SplitRulesPanel } from "./SplitRules";
+import { SplitRulesPanel } from "./split-rules/SplitRulesPanel";
+import { KEEP, type Draft } from "./customer-rules/rule-draft";
+import { NameRulesTable } from "./customer-rules/NameRulesTable";
+import { RuleDialog } from "./customer-rules/RuleDialog";
 
 // step11.md (2026-11-25): description rules are not shown here — staff do not need the
 // bank description. They still exist and still file rows on the customer API.
@@ -67,39 +56,9 @@ const SECTIONS: { key: Section; label: string; hint: string }[] = [
   },
 ];
 
-const TYPE_LABELS: Record<string, string> = {
-  INCOME: "Income",
-  EXPENSE: "Expenses",
-  ASSET: "Assets",
-  LIABILITY: "Liabilities",
-  EQUITY: "Equity",
-};
-
-/** The `Select` value for "leave the category as it is" (base-ui wants a string). */
-const KEEP = "__keep__";
-
-/** What the edit dialog is working on. */
-type Draft = {
-  section: "names" | "items";
-  mode: "add" | "edit";
-  key: string;
-  name: string;
-  category: string;
-  /** step11 part 5: a name with sub-names — rename only. */
-  renameOnly?: boolean;
-};
-
 type Removing =
   | { section: "names"; rule: CustomerNameRule }
   | { section: "items"; rule: CustomerItemRule };
-
-function fmtDate(iso: string): string {
-  return new Date(iso).toLocaleDateString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
-}
 
 function matches(q: string, ...values: (string | null)[]): boolean {
   if (!q) return true;
@@ -420,297 +379,3 @@ export function CustomerRulesSection({
   );
 }
 
-function Empty({ searching }: { searching: boolean }) {
-  return (
-    <p className="py-10 text-center text-sm text-muted-foreground">
-      {searching
-        ? "No rules match your search."
-        : "The customer has no rules here yet."}
-    </p>
-  );
-}
-
-function CategoryBadge({
-  value,
-  inherited,
-}: {
-  value: string | null;
-  inherited?: boolean;
-}) {
-  if (!value) return <span className="text-muted-foreground">—</span>;
-  return (
-    <Badge
-      variant="secondary"
-      className={cn(
-        "max-w-full truncate font-normal",
-        inherited && "bg-transparent border border-dashed",
-      )}
-      title={inherited ? "The payee name's category" : undefined}
-    >
-      {value}
-    </Badge>
-  );
-}
-
-function RowActions({
-  onEdit,
-  onRemove,
-}: {
-  onEdit: () => void;
-  onRemove: () => void;
-}) {
-  return (
-    <div className="flex shrink-0 justify-end gap-1">
-      <Button size="icon-sm" variant="ghost" title="Edit" onClick={onEdit}>
-        <Pencil size={14} />
-      </Button>
-      <Button
-        size="icon-sm"
-        variant="ghost"
-        title="Remove"
-        className="text-muted-foreground hover:text-destructive"
-        onClick={onRemove}
-      >
-        <Trash2 size={14} />
-      </Button>
-    </div>
-  );
-}
-
-/**
- * A rule as one stacked row (2026-11-27, user: no sideways scrolling) — the main line, the
- * details wrapping under it, the actions at the end. Never wider than the card.
- */
-function RuleRow({
-  title,
-  details,
-  canEdit,
-  onEdit,
-  onRemove,
-}: {
-  title: ReactNode;
-  details: ReactNode;
-  canEdit: boolean;
-  onEdit: () => void;
-  onRemove: () => void;
-}) {
-  return (
-    <li className="flex min-w-0 items-start gap-2 px-4 py-2 text-sm">
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <div className="min-w-0 truncate font-medium">{title}</div>
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-          {details}
-        </div>
-      </div>
-      {canEdit && <RowActions onEdit={onEdit} onRemove={onRemove} />}
-    </li>
-  );
-}
-
-function NameRulesTable({
-  rules,
-  canEdit,
-  searching,
-  onEdit,
-  onRemove,
-}: {
-  rules: CustomerNameRule[];
-  canEdit: boolean;
-  searching: boolean;
-  onEdit: (r: CustomerNameRule) => void;
-  onRemove: (r: CustomerNameRule) => void;
-}) {
-  if (!rules.length) return <Empty searching={searching} />;
-  return (
-    <ul className="divide-y">
-      {rules.map((r) => (
-        <RuleRow
-          key={r.id}
-          canEdit={canEdit}
-          onEdit={() => onEdit(r)}
-          onRemove={() => onRemove(r)}
-          title={
-            <span title={r.matchKey}>
-              {r.matchKey}
-              {r.name && (
-                <>
-                  {" "}
-                  <ArrowRight size={12} className="inline text-teal-600" />{" "}
-                  {r.name}
-                </>
-              )}
-            </span>
-          }
-          details={
-            <>
-              <CategoryBadge
-                value={r.effectiveCategory}
-                inherited={!r.category && !!r.effectiveCategory}
-              />
-              <span className="tabular-nums">
-                {r.rows} row{r.rows === 1 ? "" : "s"}
-              </span>
-              <span>updated {fmtDate(r.updatedAt)}</span>
-            </>
-          }
-        />
-      ))}
-    </ul>
-  );
-}
-
-function RuleDialog({
-  draft,
-  categories,
-  pending,
-  error,
-  onChange,
-  onCancel,
-  onSave,
-}: {
-  draft: Draft;
-  categories: CustomerCategory[];
-  pending: boolean;
-  error: string | null;
-  onChange: (d: Draft) => void;
-  onCancel: () => void;
-  onSave: () => void;
-}) {
-  const isItem = draft.section === "items";
-  const keyLabel = isItem ? "Receipt item" : "Payee name";
-
-  const groups = useMemo(() => {
-    const byType = new Map<string, CustomerCategory[]>();
-    for (const c of categories) {
-      byType.set(c.type, [...(byType.get(c.type) ?? []), c]);
-    }
-    return [...byType.entries()];
-  }, [categories]);
-  const selectLabels = useMemo(
-    () => ({
-      [KEEP]: "Leave as it is",
-      ...Object.fromEntries(categories.map((c) => [c.name, c.name])),
-    }),
-    [categories],
-  );
-
-  const hasCategory = draft.category !== KEEP;
-  const canSave =
-    !!draft.key.trim() &&
-    (isItem ? hasCategory : !!draft.name.trim() || hasCategory);
-
-  return (
-    <Dialog open onOpenChange={(o) => !o && onCancel()}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>
-            {draft.mode === "add"
-              ? "Add a rule"
-              : isItem
-                ? "Edit rule"
-                : `Edit ${draft.key}`}
-          </DialogTitle>
-          <DialogDescription>
-            Saved for this customer's books. Their existing rows move right
-            away, and every statement or receipt they upload later follows it.
-            {!isItem &&
-              " If this company sends bank transactions to QuickBooks, the payee is renamed there and the transactions are updated."}
-          </DialogDescription>
-        </DialogHeader>
-
-        <form
-          className="flex flex-col gap-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (canSave && !pending) onSave();
-          }}
-        >
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="rule-key">{keyLabel}</Label>
-            <Input
-              id="rule-key"
-              value={draft.key}
-              readOnly={draft.mode === "edit"}
-              className={cn(
-                draft.mode === "edit" && "bg-muted text-muted-foreground",
-              )}
-              placeholder={isItem ? "e.g. Pampers" : "e.g. Walmart"}
-              onChange={(e) => onChange({ ...draft, key: e.target.value })}
-            />
-          </div>
-
-          {!isItem && (
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="rule-name">
-                Rename to{" "}
-                <span className="font-normal text-muted-foreground">
-                  (optional)
-                </span>
-              </Label>
-              <Input
-                id="rule-name"
-                value={draft.name}
-                placeholder="Leave empty to keep the name"
-                onChange={(e) => onChange({ ...draft, name: e.target.value })}
-              />
-            </div>
-          )}
-
-          {draft.renameOnly ? (
-            <p className="text-xs text-muted-foreground">
-              It has sub-names, so its categories are set on each of them.
-            </p>
-          ) : (
-            <div className="flex flex-col gap-1.5">
-              <Label>Category</Label>
-              <Select
-                items={selectLabels}
-                value={
-                  isItem && draft.category === KEEP ? null : draft.category
-                }
-                onValueChange={(v) =>
-                  onChange({ ...draft, category: v ?? KEEP })
-                }
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Choose a category" />
-                </SelectTrigger>
-                <SelectContent className="max-h-72">
-                  {!isItem && (
-                    <SelectItem value={KEEP}>Leave as it is</SelectItem>
-                  )}
-                  {groups.map(([type, list]) => (
-                    <SelectGroup key={type}>
-                      <SelectLabel>{TYPE_LABELS[type] ?? type}</SelectLabel>
-                      {list.map((c) => (
-                        <SelectItem key={c.name} value={c.name}>
-                          {c.name}
-                          {c.custom && (
-                            <span className="ml-1 text-xs text-muted-foreground">
-                              (theirs)
-                            </span>
-                          )}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          )}
-
-          {error && <p className="text-sm text-destructive">{error}</p>}
-
-          <DialogFooter className="gap-2">
-            <Button type="button" variant="outline" onClick={onCancel}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={!canSave || pending}>
-              {pending ? "Saving…" : "Save rule"}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}

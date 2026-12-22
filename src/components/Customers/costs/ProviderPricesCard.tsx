@@ -5,7 +5,7 @@ import { PRICE_FIELD_LABEL, PROVIDER_PRICE_FIELDS, unitPrice, type CommProvider,
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle } from '@/components/ui/card';
-import { useCommProviders } from '@/hooks/useCommProviders';
+import { useCommProviders } from '@/hooks/costs/useCommProviders';
 import { cn } from '@/lib/utils';
 import { fmtAgo } from '../customer-format';
 import { ProviderPriceDialog } from './ProviderPriceDialog';

@@ -3,12 +3,10 @@ import { ImagePlus, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import {
-  useDeleteSignatureImage,
-  useRenameSignatureImage,
-  useSignatureImages,
-  useUploadSignatureImage,
-} from '@/hooks/useEmailSignature';
+import { useDeleteSignatureImage } from '@/hooks/gmail/useDeleteSignatureImage';
+import { useRenameSignatureImage } from '@/hooks/gmail/useRenameSignatureImage';
+import { useSignatureImages } from '@/hooks/gmail/useSignatureImages';
+import { useUploadSignatureImage } from '@/hooks/gmail/useUploadSignatureImage';
 import { ConfirmRemoveButton } from './ConfirmRemoveButton';
 import { SignatureImageThumb } from './SignatureImageThumb';
 

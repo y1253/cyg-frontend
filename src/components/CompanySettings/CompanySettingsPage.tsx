@@ -12,7 +12,8 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { browserTimeZone, timezoneItems, timezoneOptions } from '@/lib/timezones';
-import { usePhoneDefaults, useUpdatePhoneDefaults } from '@/hooks/usePhoneSettings';
+import { usePhoneDefaults } from '@/hooks/phone/usePhoneDefaults';
+import { useUpdatePhoneDefaults } from '@/hooks/phone/useUpdatePhoneDefaults';
 import type { EffectivePhoneSettings } from '@/api/phoneSettings';
 import { PhoneHoursEditor } from './PhoneHoursEditor';
 import { MessageField } from './MessageField';
@@ -21,7 +22,7 @@ import { AudioLibrary } from './AudioLibrary';
 import { SignatureDefaultsCard } from './SignatureDefaultsCard';
 import { SignatureImageLibrary } from './SignatureImageLibrary';
 import { QboImportSettingsCard } from './QboImportSettingsCard';
-import { usePhoneAudio } from '@/hooks/usePhoneAudio';
+import { usePhoneAudio } from '@/hooks/phone/usePhoneAudio';
 import { SegmentedChoice } from './OverrideField';
 import { VOICEMAIL_SECONDS, voicemailLengthLabel } from '@/lib/voicemail';
 

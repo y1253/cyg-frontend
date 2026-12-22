@@ -1,8 +1,8 @@
-import { fetchWithAuth, handleUnauthorized } from './client';
+import type { AxiosRequestConfig } from 'axios';
+import { handleUnauthorized, http, isHttpError } from './client';
 import { formatE164 } from '@/lib/phone';
 
 const API = '/api';
-const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
 // ─── Types — mirror `server/src/whatsapp/whatsapp.types.ts` ──────────────────
 //
@@ -168,17 +168,32 @@ export class WhatsAppRequestError extends Error {
 /** Server `code` for a company with no support number. Mirrors the server constant. */
 export const NO_SUPPORT_NUMBER = 'NO_SUPPORT_NUMBER';
 
-/** Nest's error body, so the server's message reaches the user verbatim. */
-async function failure(res: Response, fallback: string): Promise<Error> {
-  const body = (await res.json().catch(() => ({}))) as {
-    message?: string | string[];
-    code?: unknown;
-  };
-  const message = Array.isArray(body.message) ? body.message.join(', ') : body.message;
-  return new WhatsAppRequestError(
-    message ?? fallback,
-    typeof body.code === 'string' ? body.code : null,
-  );
+/**
+ * One call; a server failure becomes a `WhatsAppRequestError` — Nest's message verbatim
+ * (else `fallback`) plus the body's `code`.
+ */
+async function waCall<T>(
+  token: string,
+  config: AxiosRequestConfig,
+  fallback: string,
+): Promise<T> {
+  try {
+    return await http<T>({ ...config, token, errorMessage: fallback });
+  } catch (e) {
+    if (!isHttpError(e)) throw e;
+    const code = (e.body as { code?: unknown } | null)?.code;
+    throw new WhatsAppRequestError(e.message, typeof code === 'string' ? code : null);
+  }
+}
+
+/** One call whose failure (an answered non-2xx) quietly returns `fallback`. */
+async function waQuiet<T>(token: string, url: string, fallback: T): Promise<T> {
+  try {
+    return await http<T>({ url, token });
+  } catch (e) {
+    if (isHttpError(e)) return fallback;
+    throw e;
+  }
 }
 
 const ITEM_PREFIX = 'wa:';
@@ -251,20 +266,22 @@ export function whatsappMediaUrl(
 // ─── Account ─────────────────────────────────────────────────────────────────
 
 export async function fetchWhatsAppConfig(token: string): Promise<WhatsAppClientConfig> {
-  const res = await fetchWithAuth(token, `${API}/whatsapp/config`, { headers: JSON_HEADERS });
-  if (!res.ok) throw await failure(res, 'Failed to load WhatsApp settings');
-  return res.json() as Promise<WhatsAppClientConfig>;
+  return waCall<WhatsAppClientConfig>(
+    token,
+    { url: `${API}/whatsapp/config` },
+    'Failed to load WhatsApp settings',
+  );
 }
 
 export async function fetchWhatsAppAccount(
   token: string,
   companyId: number,
 ): Promise<WhatsAppAccount | null> {
-  const res = await fetchWithAuth(token, `${API}/whatsapp/companies/${companyId}/account`, {
-    headers: JSON_HEADERS,
-  });
-  if (!res.ok) throw await failure(res, 'Failed to load the WhatsApp connection');
-  const body = (await res.json()) as { account: WhatsAppAccount | null };
+  const body = await waCall<{ account: WhatsAppAccount | null }>(
+    token,
+    { url: `${API}/whatsapp/companies/${companyId}/account` },
+    'Failed to load the WhatsApp connection',
+  );
   return body.account;
 }
 
@@ -274,13 +291,11 @@ export async function connectWhatsApp(
   companyId: number,
   data: { code: string; wabaId: string; phoneNumberId: string },
 ): Promise<WhatsAppConnectResult> {
-  const res = await fetchWithAuth(token, `${API}/whatsapp/companies/${companyId}/connect`, {
-    method: 'POST',
-    headers: JSON_HEADERS,
-    body: JSON.stringify(data),
-  });
-  if (!res.ok) throw await failure(res, 'Failed to connect WhatsApp');
-  return res.json() as Promise<WhatsAppConnectResult>;
+  return waCall<WhatsAppConnectResult>(
+    token,
+    { method: 'POST', url: `${API}/whatsapp/companies/${companyId}/connect`, data },
+    'Failed to connect WhatsApp',
+  );
 }
 
 
@@ -292,20 +307,19 @@ export async function generateWhatsApp(
   token: string,
   companyId: number,
 ): Promise<WhatsAppAccount> {
-  const res = await fetchWithAuth(token, `${API}/whatsapp/companies/${companyId}/generate`, {
-    method: 'POST',
-    headers: JSON_HEADERS,
-  });
-  if (!res.ok) throw await failure(res, 'Failed to generate a WhatsApp account');
-  return res.json() as Promise<WhatsAppAccount>;
+  return waCall<WhatsAppAccount>(
+    token,
+    { method: 'POST', url: `${API}/whatsapp/companies/${companyId}/generate` },
+    'Failed to generate a WhatsApp account',
+  );
 }
 
 export async function disconnectWhatsApp(token: string, companyId: number): Promise<void> {
-  const res = await fetchWithAuth(token, `${API}/whatsapp/companies/${companyId}/account`, {
-    method: 'DELETE',
-    headers: JSON_HEADERS,
-  });
-  if (!res.ok) throw await failure(res, 'Failed to disconnect WhatsApp');
+  await waCall(
+    token,
+    { method: 'DELETE', url: `${API}/whatsapp/companies/${companyId}/account` },
+    'Failed to disconnect WhatsApp',
+  );
 }
 
 // ─── Messages ────────────────────────────────────────────────────────────────
@@ -319,13 +333,11 @@ export async function fetchWhatsAppTimeline(
 ): Promise<WhatsAppTimelineResult> {
   const params = new URLSearchParams({ limit: String(limit) });
   if (cursor) params.set('cursor', String(cursor));
-  const res = await fetchWithAuth(
+  return waCall<WhatsAppTimelineResult>(
     token,
-    `${API}/whatsapp/companies/${companyId}/timeline?${params.toString()}`,
-    { headers: JSON_HEADERS },
+    { url: `${API}/whatsapp/companies/${companyId}/timeline?${params.toString()}` },
+    'Failed to load WhatsApp messages',
   );
-  if (!res.ok) throw await failure(res, 'Failed to load WhatsApp messages');
-  return res.json() as Promise<WhatsAppTimelineResult>;
 }
 
 export async function fetchWhatsAppThread(
@@ -333,24 +345,21 @@ export async function fetchWhatsAppThread(
   companyId: number,
   peer: string,
 ): Promise<WhatsAppThreadResult> {
-  const res = await fetchWithAuth(
+  return waCall<WhatsAppThreadResult>(
     token,
-    `${API}/whatsapp/companies/${companyId}/thread?peer=${encodeURIComponent(peer)}`,
-    { headers: JSON_HEADERS },
+    { url: `${API}/whatsapp/companies/${companyId}/thread?peer=${encodeURIComponent(peer)}` },
+    'Failed to load the conversation',
   );
-  if (!res.ok) throw await failure(res, 'Failed to load the conversation');
-  return res.json() as Promise<WhatsAppThreadResult>;
 }
 
 export async function fetchWhatsAppCounts(
   token: string,
   companyId: number,
 ): Promise<{ unread: number; uncompleted: number }> {
-  const res = await fetchWithAuth(token, `${API}/whatsapp/companies/${companyId}/counts`, {
-    headers: JSON_HEADERS,
+  return waQuiet(token, `${API}/whatsapp/companies/${companyId}/counts`, {
+    unread: 0,
+    uncompleted: 0,
   });
-  if (!res.ok) return { unread: 0, uncompleted: 0 };
-  return res.json() as Promise<{ unread: number; uncompleted: number }>;
 }
 
 /**
@@ -392,12 +401,11 @@ export async function fetchWhatsAppTemplates(
   token: string,
   companyId: number,
 ): Promise<WhatsAppTemplate[]> {
-  const res = await fetchWithAuth(
+  return waCall<WhatsAppTemplate[]>(
     token,
-    `${API}/whatsapp/companies/${companyId}/templates`,
+    { url: `${API}/whatsapp/companies/${companyId}/templates` },
+    'Failed to load templates',
   );
-  if (!res.ok) throw await failure(res, 'Failed to load templates');
-  return res.json() as Promise<WhatsAppTemplate[]>;
 }
 
 /**
@@ -418,13 +426,11 @@ export async function createWhatsAppTemplate(
     examples: string[];
   },
 ): Promise<WhatsAppTemplate> {
-  const res = await fetchWithAuth(
+  return waCall<WhatsAppTemplate>(
     token,
-    `${API}/whatsapp/companies/${companyId}/templates`,
-    { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(input) },
+    { method: 'POST', url: `${API}/whatsapp/companies/${companyId}/templates`, data: input },
+    'Failed to create the template',
   );
-  if (!res.ok) throw await failure(res, 'Failed to create the template');
-  return res.json() as Promise<WhatsAppTemplate>;
 }
 
 /**
@@ -436,13 +442,15 @@ export async function sendWhatsAppTemplate(
   companyId: number,
   input: { to: string; name: string; language: string; variables: string[] },
 ): Promise<WhatsAppItem> {
-  const res = await fetchWithAuth(
+  return waCall<WhatsAppItem>(
     token,
-    `${API}/whatsapp/companies/${companyId}/messages/template`,
-    { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(input) },
+    {
+      method: 'POST',
+      url: `${API}/whatsapp/companies/${companyId}/messages/template`,
+      data: input,
+    },
+    'Failed to send the template',
   );
-  if (!res.ok) throw await failure(res, 'Failed to send the template');
-  return res.json() as Promise<WhatsAppItem>;
 }
 
 /**
@@ -455,13 +463,15 @@ export async function sendWhatsAppSmart(
   to: string,
   text: string,
 ): Promise<WhatsAppSmartSendResult> {
-  const res = await fetchWithAuth(
+  return waCall<WhatsAppSmartSendResult>(
     token,
-    `${API}/whatsapp/companies/${companyId}/messages/smart`,
-    { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ to, text }) },
+    {
+      method: 'POST',
+      url: `${API}/whatsapp/companies/${companyId}/messages/smart`,
+      data: { to, text },
+    },
+    'Failed to send the message',
   );
-  if (!res.ok) throw await failure(res, 'Failed to send the message');
-  return res.json() as Promise<WhatsAppSmartSendResult>;
 }
 
 /** Retry (`retry`) or drop (`discard`) a message that has not been sent. */
@@ -472,12 +482,14 @@ export async function whatsAppOutboxAction(
   action: 'retry' | 'discard',
 ): Promise<void> {
   const base = `${API}/whatsapp/companies/${companyId}/outbox/${id}`;
-  const res = await fetchWithAuth(
+  await waCall(
     token,
-    action === 'retry' ? `${base}/retry` : base,
-    { method: action === 'retry' ? 'POST' : 'DELETE', headers: JSON_HEADERS },
+    {
+      method: action === 'retry' ? 'POST' : 'DELETE',
+      url: action === 'retry' ? `${base}/retry` : base,
+    },
+    'That did not work',
   );
-  if (!res.ok) throw await failure(res, 'That did not work');
 }
 
 export async function sendWhatsAppText(
@@ -488,13 +500,15 @@ export async function sendWhatsAppText(
   /** Reply natively to this message — OUR id; Meta's wamid never leaves the server. */
   replyToMessageId?: number,
 ): Promise<WhatsAppItem> {
-  const res = await fetchWithAuth(token, `${API}/whatsapp/companies/${companyId}/messages`, {
-    method: 'POST',
-    headers: JSON_HEADERS,
-    body: JSON.stringify({ to, body, replyToMessageId }),
-  });
-  if (!res.ok) throw await failure(res, 'Failed to send the message');
-  return res.json() as Promise<WhatsAppItem>;
+  return waCall<WhatsAppItem>(
+    token,
+    {
+      method: 'POST',
+      url: `${API}/whatsapp/companies/${companyId}/messages`,
+      data: { to, body, replyToMessageId },
+    },
+    'Failed to send the message',
+  );
 }
 
 /**
@@ -545,6 +559,7 @@ export function sendWhatsAppMedia(
   }
   const url = `${API}/whatsapp/companies/${companyId}/messages/media`;
 
+  // XHR, not axios: an upload with progress — left exactly as it was.
   return new Promise<WhatsAppItem>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', url);
@@ -591,12 +606,11 @@ export async function markWhatsAppItem(
   messageId: number,
   action: WhatsAppStateAction,
 ): Promise<void> {
-  const res = await fetchWithAuth(
+  await waCall(
     token,
-    `${API}/whatsapp/companies/${companyId}/items/${messageId}/${action}`,
-    { method: 'PATCH', headers: JSON_HEADERS },
+    { method: 'PATCH', url: `${API}/whatsapp/companies/${companyId}/items/${messageId}/${action}` },
+    `Failed to mark ${action}`,
   );
-  if (!res.ok) throw await failure(res, `Failed to mark ${action}`);
 }
 
 /**
@@ -642,15 +656,13 @@ export async function fetchTemplateSubmissions(
   token: string,
   companyId: number,
 ): Promise<WhatsAppSubmission[]> {
-  const res = await fetchWithAuth(
-    token,
-    `${API}/whatsapp/companies/${companyId}/template-submissions`,
-    { headers: JSON_HEADERS },
-  );
   // Quiet, like the template list beside it: a strip that cannot load is a missing strip,
   // never a broken inbox.
-  if (!res.ok) return [];
-  return (await res.json()) as WhatsAppSubmission[];
+  return waQuiet<WhatsAppSubmission[]>(
+    token,
+    `${API}/whatsapp/companies/${companyId}/template-submissions`,
+    [],
+  );
 }
 
 export async function dismissTemplateSubmission(
@@ -658,12 +670,13 @@ export async function dismissTemplateSubmission(
   companyId: number,
   id: number,
 ): Promise<void> {
-  const res = await fetchWithAuth(
+  await http({
+    method: 'PATCH',
+    url: `${API}/whatsapp/companies/${companyId}/template-submissions/${id}/dismiss`,
     token,
-    `${API}/whatsapp/companies/${companyId}/template-submissions/${id}/dismiss`,
-    { method: 'PATCH', headers: JSON_HEADERS },
-  );
-  if (!res.ok) throw new Error('Could not dismiss that template');
+    errorMessage: 'Could not dismiss that template',
+    serverMessage: false,
+  });
 }
 
 export async function generateWhatsAppTemplate(
@@ -671,21 +684,14 @@ export async function generateWhatsAppTemplate(
   companyId: number,
   description: string,
 ): Promise<GeneratedTemplateDraft> {
-  const res = await fetchWithAuth(
-    token,
-    `${API}/whatsapp/companies/${companyId}/templates/generate`,
-    {
-      method: 'POST',
-      headers: JSON_HEADERS,
-      body: JSON.stringify({ description }),
-    },
-  );
   // Loud, like `createWhatsAppTemplate`: the user pressed a button and is waiting.
-  if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { message?: string };
-    throw new Error(body.message ?? 'Could not draft a template');
-  }
-  return (await res.json()) as GeneratedTemplateDraft;
+  return http<GeneratedTemplateDraft>({
+    method: 'POST',
+    url: `${API}/whatsapp/companies/${companyId}/templates/generate`,
+    data: { description },
+    token,
+    errorMessage: 'Could not draft a template',
+  });
 }
 
 /**
@@ -700,14 +706,10 @@ export async function transcribeWhatsAppVoice(
   companyId: number,
   messageId: number,
 ): Promise<{ transcript: string | null; status: string }> {
-  const res = await fetchWithAuth(
+  return http<{ transcript: string | null; status: string }>({
+    method: 'POST',
+    url: `${API}/whatsapp/companies/${companyId}/messages/${messageId}/transcribe`,
     token,
-    `${API}/whatsapp/companies/${companyId}/messages/${messageId}/transcribe`,
-    { method: 'POST' },
-  );
-  if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { message?: string };
-    throw new Error(body.message ?? 'Could not transcribe that voice note');
-  }
-  return res.json() as Promise<{ transcript: string | null; status: string }>;
+    errorMessage: 'Could not transcribe that voice note',
+  });
 }

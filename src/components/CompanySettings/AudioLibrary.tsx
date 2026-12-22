@@ -11,12 +11,10 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { formatDuration, phoneAudioSrc } from '@/api/phoneAudio';
-import {
-  useDeletePhoneAudio,
-  usePhoneAudio,
-  useRenamePhoneAudio,
-  useUploadPhoneAudio,
-} from '@/hooks/usePhoneAudio';
+import { useDeletePhoneAudio } from '@/hooks/phone/useDeletePhoneAudio';
+import { usePhoneAudio } from '@/hooks/phone/usePhoneAudio';
+import { useRenamePhoneAudio } from '@/hooks/phone/useRenamePhoneAudio';
+import { useUploadPhoneAudio } from '@/hooks/phone/useUploadPhoneAudio';
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;

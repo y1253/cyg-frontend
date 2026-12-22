@@ -10,7 +10,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { formatE164 } from '@/lib/phone';
-import { usePhoneNumber, useReleaseNumber } from '@/hooks/usePhoneNumber';
+import { usePhoneNumber } from '@/hooks/phone/usePhoneNumber';
+import { useReleaseNumber } from '@/hooks/phone/useReleaseNumber';
 import { useAuth } from '@/context/AuthContext';
 import { isSuperAdmin } from '@/lib/roles';
 import { ReleaseLockedError } from '@/api/phone';

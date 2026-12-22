@@ -1,5 +1,5 @@
-import { useMemo, useState, type ReactNode } from 'react';
-import { ArrowRight, GripVertical, Loader2, Pencil, Trash2, X } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { ArrowRight, GripVertical, Loader2, Pencil, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -11,14 +11,13 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import type { CustomerItemRule, CustomerProduct } from '@/api/customerRules';
-import { useChangeCustomerRule } from '@/hooks/useChangeCustomerRule';
-import type { useItemsPages } from '@/hooks/useCustomerRulesPages';
-import { useInfiniteSentinel } from '@/hooks/useInfiniteSentinel';
+import { useChangeCustomerRule } from '@/hooks/customer-rules/useChangeCustomerRule';
+import type { useItemsPages } from '@/hooks/customer-rules/useItemsPages';
+import { useInfiniteSentinel } from '@/hooks/common/useInfiniteSentinel';
 import { usePointerDrag } from '@/lib/pointer-drag';
 import { cn } from '@/lib/utils';
-
-const money = (n: number) =>
-  n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+import { money } from './customer-rules/money';
+import { RuleChip } from './customer-rules/RuleChip';
 
 const keyOf = (s: string) => s.trim().toLowerCase();
 
@@ -147,14 +146,14 @@ export function ReceiptItemsPanel({
                     {p.category}
                   </Badge>
                   {rule && !rule.name && (
-                    <Chip
+                    <RuleChip
                       text="rule"
                       title="The customer’s rule puts this item in this category"
                       onRemove={canEdit ? () => onRemove(rule) : undefined}
                     />
                   )}
                   {merged.map((r) => (
-                    <Chip
+                    <RuleChip
                       key={r.id}
                       text={
                         <>
@@ -284,32 +283,3 @@ export function ReceiptItemsPanel({
   );
 }
 
-function Chip({
-  text,
-  title,
-  onRemove,
-}: {
-  text: ReactNode;
-  title: string;
-  onRemove?: () => void;
-}) {
-  return (
-    <span
-      title={title}
-      className="inline-flex max-w-full items-center gap-1 rounded-full border bg-background px-2 py-0.5 text-[11px] text-muted-foreground"
-    >
-      <span className="truncate">{text}</span>
-      {onRemove && (
-        <button
-          type="button"
-          draggable={false}
-          title="Remove this rule"
-          className="shrink-0 hover:text-destructive"
-          onClick={onRemove}
-        >
-          <X className="size-3" />
-        </button>
-      )}
-    </span>
-  );
-}

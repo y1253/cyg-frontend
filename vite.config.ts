@@ -45,6 +45,10 @@ export default defineConfig({
         // runtimeCaching rule below instead — fetched once, on first use, then
         // served from cache forever.
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        // The main bundle passed workbox's 2 MiB default when axios joined it (2026-12-21,
+        // ~2.07 → 2.12 MB); without this the build FAILS and the app shell stops being
+        // precached. 3 MiB keeps it precached as before.
+        maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         // The call notification's Answer / Decline buttons need a `notificationclick`
         // handler INSIDE the worker, and `generateSW` writes the worker itself. This is
         // the option workbox provides for exactly that; see public/notification-sw.js

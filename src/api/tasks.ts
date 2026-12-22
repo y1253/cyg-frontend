@@ -1,8 +1,4 @@
-import { fetchWithAuth } from './client';
-
-const API = '/api';
-
-const JSON_HEADERS = { 'Content-Type': 'application/json' };
+import { http } from './client';
 
 export type TaskCycleType = 'DAYS' | 'MONTHLY_DATE' | 'WEEKLY_DAY' | 'MONTHLY_WEEKDAY' | 'QUARTERLY' | 'YEARLY';
 
@@ -58,53 +54,22 @@ export interface AssignTaskData {
   note?: string;
 }
 
-async function throwOnError(res: Response) {
-  if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { message?: string };
-    throw new Error(Array.isArray(body.message) ? body.message.join(', ') : (body.message ?? 'Request failed'));
-  }
+export function fetchTasks(token: string): Promise<AppTask[]> {
+  return http({ url: '/api/tasks', token, errorMessage: 'Request failed' });
 }
 
-export async function fetchTasks(token: string): Promise<AppTask[]> {
-  const res = await fetchWithAuth(token, `${API}/tasks`, { headers: JSON_HEADERS });
-  await throwOnError(res);
-  return res.json() as Promise<AppTask[]>;
+export function createTask(token: string, data: CreateTaskData): Promise<AppTask> {
+  return http({ method: 'POST', url: '/api/tasks', data, token, errorMessage: 'Request failed' });
 }
 
-export async function createTask(token: string, data: CreateTaskData): Promise<AppTask> {
-  const res = await fetchWithAuth(token, `${API}/tasks`, {
-    method: 'POST',
-    headers: JSON_HEADERS,
-    body: JSON.stringify(data),
-  });
-  await throwOnError(res);
-  return res.json() as Promise<AppTask>;
+export function updateTask(token: string, id: number, data: UpdateTaskData): Promise<AppTask> {
+  return http({ method: 'PATCH', url: `/api/tasks/${id}`, data, token, errorMessage: 'Request failed' });
 }
 
-export async function updateTask(token: string, id: number, data: UpdateTaskData): Promise<AppTask> {
-  const res = await fetchWithAuth(token, `${API}/tasks/${id}`, {
-    method: 'PATCH',
-    headers: JSON_HEADERS,
-    body: JSON.stringify(data),
-  });
-  await throwOnError(res);
-  return res.json() as Promise<AppTask>;
-}
-
-export async function deleteTask(token: string, id: number): Promise<{ id: number }> {
-  const res = await fetchWithAuth(token, `${API}/tasks/${id}`, {
-    method: 'DELETE',
-    headers: JSON_HEADERS,
-  });
-  await throwOnError(res);
-  return res.json() as Promise<{ id: number }>;
+export function deleteTask(token: string, id: number): Promise<{ id: number }> {
+  return http({ method: 'DELETE', url: `/api/tasks/${id}`, token, errorMessage: 'Request failed' });
 }
 
 export async function assignTask(token: string, taskId: number, data: AssignTaskData): Promise<void> {
-  const res = await fetchWithAuth(token, `${API}/tasks/${taskId}/assign`, {
-    method: 'POST',
-    headers: JSON_HEADERS,
-    body: JSON.stringify(data),
-  });
-  await throwOnError(res);
+  await http({ method: 'POST', url: `/api/tasks/${taskId}/assign`, data, token, errorMessage: 'Request failed' });
 }

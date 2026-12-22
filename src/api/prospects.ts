@@ -1,6 +1,4 @@
-import { fetchWithAuth } from './client';
-
-const JSON_HEADERS = { 'Content-Type': 'application/json' };
+import { http } from './client';
 
 /** step12f: a phone with no account that talked to the customer site's AI salesperson. */
 export interface Prospect {
@@ -30,20 +28,10 @@ export interface ProspectMessage {
   createdAt: string;
 }
 
-async function failure(res: Response, fallback: string): Promise<Error> {
-  const body = (await res.json().catch(() => ({}))) as { message?: string | string[] };
-  const message = Array.isArray(body.message) ? body.message.join(', ') : body.message;
-  return new Error(message ?? fallback);
+export function fetchProspects(token: string): Promise<Prospect[]> {
+  return http({ url: '/api/prospects', token, errorMessage: 'Failed to load the prospects' });
 }
 
-export async function fetchProspects(token: string): Promise<Prospect[]> {
-  const res = await fetchWithAuth(token, '/api/prospects', { headers: JSON_HEADERS });
-  if (!res.ok) throw await failure(res, 'Failed to load the prospects');
-  return res.json() as Promise<Prospect[]>;
-}
-
-export async function fetchProspectMessages(token: string, id: number): Promise<ProspectMessage[]> {
-  const res = await fetchWithAuth(token, `/api/prospects/${id}/messages`, { headers: JSON_HEADERS });
-  if (!res.ok) throw await failure(res, 'Failed to load the conversation');
-  return res.json() as Promise<ProspectMessage[]>;
+export function fetchProspectMessages(token: string, id: number): Promise<ProspectMessage[]> {
+  return http({ url: `/api/prospects/${id}/messages`, token, errorMessage: 'Failed to load the conversation' });
 }

@@ -10,8 +10,8 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { UserAutocomplete } from '@/components/Companies/UserAutocomplete';
-import { useUserDirectory } from '@/hooks/useUserDirectory';
-import { usePresence } from '@/hooks/usePresence';
+import { useUserDirectory } from '@/hooks/users/useUserDirectory';
+import { usePresence } from '@/hooks/phone/usePresence';
 import { useAuth } from '@/context/AuthContext';
 
 interface TransferPickerProps {

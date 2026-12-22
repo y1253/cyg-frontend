@@ -5,13 +5,11 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { OverrideField } from '@/components/CompanySettings/OverrideField';
 import { SignatureField } from '@/components/CompanySettings/SignatureField';
-import {
-  useCompanySignature,
-  useCompanySignatureImages,
-  usePreviewSignature,
-  useResetCompanySignature,
-  useUpdateCompanySignature,
-} from '@/hooks/useEmailSignature';
+import { useCompanySignature } from '@/hooks/gmail/useCompanySignature';
+import { useCompanySignatureImages } from '@/hooks/gmail/useCompanySignatureImages';
+import { usePreviewSignature } from '@/hooks/gmail/usePreviewSignature';
+import { useResetCompanySignature } from '@/hooks/gmail/useResetCompanySignature';
+import { useUpdateCompanySignature } from '@/hooks/gmail/useUpdateCompanySignature';
 import {
   LOGO_LAYOUT_KEYS,
   type EmailSignatureOverrides,

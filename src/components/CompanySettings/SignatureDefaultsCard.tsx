@@ -12,12 +12,10 @@ import {
 } from '@/components/ui/select';
 import { SignatureField } from './SignatureField';
 import { LogoLayoutControls } from './LogoLayoutControls';
-import {
-  usePreviewSignature,
-  useSignatureDefaults,
-  useSignatureImages,
-  useUpdateSignatureDefaults,
-} from '@/hooks/useEmailSignature';
+import { usePreviewSignature } from '@/hooks/gmail/usePreviewSignature';
+import { useSignatureDefaults } from '@/hooks/gmail/useSignatureDefaults';
+import { useSignatureImages } from '@/hooks/gmail/useSignatureImages';
+import { useUpdateSignatureDefaults } from '@/hooks/gmail/useUpdateSignatureDefaults';
 import type { EffectiveEmailSignature } from '@/api/emailSignature';
 
 /** Drops the columns the form can never change, so the dirty check compares like for like. */
