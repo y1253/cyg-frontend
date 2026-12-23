@@ -6,10 +6,11 @@ import {
   SelectLabel,
   SelectTrigger,
 } from '@/components/ui/select';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import type { BankAccount } from '@/api/bankFeeds';
-import { AUTO, CREATE, optionProblem, qboTypeFor, type QboOption, type QboPick } from '@/lib/qbo-account-pick';
+import { AUTO, CREATE, optionProblem, qboTypeFor, sentElsewhere, type QboOption, type QboPick } from '@/lib/qbo-account-pick';
 
 const GROUPS = [
   { type: 'Bank', label: 'Bank accounts' },
@@ -26,16 +27,20 @@ export function QboAccountPicker({
   account,
   options,
   picks,
+  sent,
   onChange,
 }: {
   account: BankAccount;
   options: QboOption[];
   /** Every account's pick in this dialog — one QuickBooks account is never picked twice. */
   picks: Record<number, QboPick>;
+  /** QuickBooks account id → how many of this account's transactions are there already. */
+  sent?: Record<string, number>;
   onChange: (pick: QboPick) => void;
 }) {
   const pick = picks[account.id];
   const type = qboTypeFor(account.kind);
+  const elsewhere = sentElsewhere(sent, pick);
   const chosen = options.find((o) => o.id === pick.value);
   const shown =
     pick.value === AUTO
@@ -86,10 +91,30 @@ export function QboAccountPicker({
           onChange={(e) => onChange({ ...pick, name: e.target.value })}
         />
       )}
-      {account.qboAccountId && pick.value !== account.qboAccountId && (
-        <p className="text-xs text-muted-foreground">
-          Transactions already in QuickBooks stay in the account they are in.
-        </p>
+      {elsewhere > 0 && (
+        <div className="flex flex-col gap-1.5">
+          <p className="text-xs text-muted-foreground">
+            {elsewhere} transaction{elsewhere === 1 ? ' is' : 's are'} already in another QuickBooks
+            account:
+          </p>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Transactions already sent">
+            {[
+              { move: false, text: 'Leave them there' },
+              { move: true, text: `Move ${elsewhere === 1 ? 'it' : `the ${elsewhere}`} here too` },
+            ].map((c) => (
+              <Button
+                key={c.text}
+                type="button"
+                size="sm"
+                variant={!!pick.moveSent === c.move ? 'default' : 'outline'}
+                aria-pressed={!!pick.moveSent === c.move}
+                onClick={() => onChange({ ...pick, moveSent: c.move })}
+              >
+                {c.text}
+              </Button>
+            ))}
+          </div>
+        </div>
       )}
     </div>
   );

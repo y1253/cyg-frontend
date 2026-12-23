@@ -8,6 +8,8 @@ export interface QboPick {
   value: string;
   /** The new account's name (CREATE). */
   name: string;
+  /** Request #48: move what was already sent elsewhere to this account. */
+  moveSent?: boolean;
 }
 
 export type QboOption = QboBankAccounts['accounts'][number];
@@ -32,9 +34,23 @@ export function optionProblem(o: QboOption, a: BankAccount, picks: Record<number
   return null;
 }
 
+/**
+ * Request #48: how many of the account's transactions already sent are in ANOTHER QuickBooks
+ * account than the one picked (`sent` = QuickBooks account id → how many). Automatic = none to move.
+ */
+export function sentElsewhere(sent: Record<string, number> | undefined, pick: QboPick): number {
+  if (!sent || pick.value === AUTO) return 0;
+  return Object.entries(sent).reduce((n, [id, c]) => (id === pick.value ? n : n + c), 0);
+}
+
 /** The part of the save that is about QuickBooks — nothing when the pick did not change. */
-export function setupOf(a: BankAccount, pick: QboPick): Pick<BankAccountSetup, 'qboAccountId' | 'qboCreate'> {
-  if (pick.value === CREATE) return { qboCreate: { name: pick.name.trim(), type: qboTypeFor(a.kind) } };
+export function setupOf(
+  a: BankAccount,
+  pick: QboPick,
+  elsewhere = 0,
+): Pick<BankAccountSetup, 'qboAccountId' | 'qboCreate' | 'moveSent'> {
+  const move = pick.moveSent && elsewhere > 0 ? { moveSent: true } : {};
+  if (pick.value === CREATE) return { qboCreate: { name: pick.name.trim(), type: qboTypeFor(a.kind) }, ...move };
   const id = pick.value === AUTO ? null : pick.value;
-  return id === (a.qboAccountId ?? null) ? {} : { qboAccountId: id };
+  return { ...(id === (a.qboAccountId ?? null) ? {} : { qboAccountId: id }), ...move };
 }

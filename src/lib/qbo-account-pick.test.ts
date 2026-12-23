@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BankAccount } from '@/api/bankFeeds';
-import { AUTO, CREATE, initialPick, optionProblem, setupOf, type QboOption } from './qbo-account-pick';
+import { AUTO, CREATE, initialPick, optionProblem, sentElsewhere, setupOf, type QboOption } from './qbo-account-pick';
 
 const account = (id: number, kind: string, qboAccountId: string | null): BankAccount => ({
   id,
@@ -34,6 +34,17 @@ describe('qbo-account-pick', () => {
     expect(setupOf(visa, { value: CREATE, name: ' New card ' })).toEqual({
       qboCreate: { name: 'New card', type: 'Credit Card' },
     });
+  });
+
+  it('moves what was sent elsewhere only when asked (request #48)', () => {
+    const sent = { '66': 56, '33': 4 };
+    expect(sentElsewhere(sent, { value: '33', name: '' })).toBe(56);
+    expect(sentElsewhere(sent, { value: AUTO, name: '' })).toBe(0);
+    expect(sentElsewhere(undefined, { value: '33', name: '' })).toBe(0);
+    const on33 = account(4, 'CREDIT_CARD', '33');
+    expect(setupOf(on33, { value: '33', name: '', moveSent: true }, 56)).toEqual({ moveSent: true });
+    expect(setupOf(on33, { value: '33', name: '', moveSent: true }, 0)).toEqual({});
+    expect(setupOf(on33, { value: '33', name: '' }, 56)).toEqual({});
   });
 
   it('says why an account cannot be picked', () => {

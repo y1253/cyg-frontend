@@ -212,6 +212,11 @@ export interface PayeeRow {
   /** Nothing of the book stands for it yet (no transactions). */
   empty: boolean;
   mix: boolean;
+  /**
+   * Requests #49 / #50: the book's name behind it, when it stands for a whole name with
+   * sub-names — it merges as that name. With no entries: its categories have their own names now.
+   */
+  wrapper?: string;
   entries: PayeeEntry[];
   categories: string[];
   rows: number;
@@ -270,6 +275,25 @@ export async function adoptPayee(
     `/payees/${encodeURIComponent(qboId)}/name`,
     {},
     'Could not open this payee',
+  );
+}
+
+/** What happens to the transactions already in QuickBooks when a name is separated. */
+export type SeparateHistory = 'ALL' | 'NEW';
+
+/** Request #49: a QuickBooks name several categories share becomes one name per category. */
+export function separatePayee(
+  token: string,
+  companyId: number,
+  qboId: string,
+  history: SeparateHistory,
+) {
+  return staffCall<{ names: string[]; moved: number; locked: number }>(
+    token,
+    companyId,
+    `/payees/${encodeURIComponent(qboId)}/separate`,
+    { history },
+    'Could not separate this name',
   );
 }
 

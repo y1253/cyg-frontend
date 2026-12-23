@@ -35,6 +35,8 @@ export interface QboBankAccounts {
     /** The connected bank account that posts to it now. */
     usedBy: { id: number; name: string } | null;
   }>;
+  /** Request #48: bank account id → QuickBooks account id → its transactions already there. */
+  sent?: Record<number, Record<string, number>>;
 }
 
 /** One account as the setup dialog saves it. */
@@ -44,6 +46,8 @@ export interface BankAccountSetup {
   /** Absent = as it is; null = automatic. */
   qboAccountId?: string | null;
   qboCreate?: { name: string; type: QboAccountType };
+  /** Request #48: the transactions already sent move to the picked account too. */
+  moveSent?: boolean;
 }
 
 export interface BankItem {

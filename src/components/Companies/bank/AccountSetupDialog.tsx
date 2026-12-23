@@ -14,7 +14,7 @@ import { Label } from '@/components/ui/label';
 import type { BankItem } from '@/api/bankFeeds';
 import { useQboBankAccounts } from '@/hooks/bank/useQboBankAccounts';
 import { useSetBankAccounts } from '@/hooks/bank/useSetBankAccounts';
-import { CREATE, initialPick, setupOf, type QboPick } from '@/lib/qbo-account-pick';
+import { CREATE, initialPick, sentElsewhere, setupOf, type QboPick } from '@/lib/qbo-account-pick';
 import { QboAccountPicker } from './QboAccountPicker';
 
 /**
@@ -79,6 +79,7 @@ export function AccountSetupDialog({
                   account={a}
                   options={qbo.data!.accounts}
                   picks={picks}
+                  sent={qbo.data!.sent?.[a.id]}
                   onChange={(p) => setPicks((all) => ({ ...all, [a.id]: p }))}
                 />
               )}
@@ -111,7 +112,9 @@ export function AccountSetupDialog({
                   accounts: item.accounts.map((a) => ({
                     id: a.id,
                     startDate: dates[a.id] || null,
-                    ...(connected && picks[a.id] ? setupOf(a, picks[a.id]) : {}),
+                    ...(connected && picks[a.id]
+                      ? setupOf(a, picks[a.id], sentElsewhere(qbo.data?.sent?.[a.id], picks[a.id]))
+                      : {}),
                   })),
                 },
                 { onSuccess: close },

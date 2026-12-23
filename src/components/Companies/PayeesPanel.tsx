@@ -10,7 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import type { NamesFull, PayeeEntry, PayeeFilter } from "@/api/customerNames";
+import type { NamesFull, PayeeEntry, PayeeFilter, PayeeRow } from "@/api/customerNames";
 import { useMergeCustomerNames } from '@/hooks/customer-rules/useMergeCustomerNames';
 import { namesFullKey } from '@/hooks/customer-rules/customerNamesFull';
 import { useAdoptPayee } from '@/hooks/customer-rules/useAdoptPayee';
@@ -23,6 +23,7 @@ import { cn } from "@/lib/utils";
 import { bodyOf, label, mergeText, refusal, type End } from "./name-merge";
 import { money } from "./customer-rules/money";
 import { PayeeEntryEditor } from "./customer-rules/PayeeEntryEditor";
+import { SeparatePayeeDialog } from "./customer-rules/SeparatePayeeDialog";
 
 const CHIPS: Array<{ key: PayeeFilter; label: string }> = [
   { key: "ALL", label: "All" },
@@ -46,6 +47,17 @@ const endOf = (e: PayeeEntry): End =>
         name: e.sub.name,
         category: e.sub.category,
       };
+
+/**
+ * What a row is when merged: its one entry or, request #50, the whole name when it stands for
+ * several categories of one name. Null = categories of different names (nothing to merge as one).
+ */
+const rowEnd = (r: PayeeRow): End | null => {
+  if (r.entries.length === 1) return endOf(r.entries[0]);
+  if (r.entries.length > 1 && r.wrapper)
+    return { kind: "name", name: r.wrapper, wrapper: true, unclarified: false };
+  return null;
+};
 
 /**
  * step8 (2026-12-03, user: "the internal system should look like QuickBooks and not show the
@@ -82,13 +94,16 @@ export function PayeesPanel({
   const adopt = useAdoptPayee(companyId);
   const qc = useQueryClient();
   const [open, setOpen] = useState<Set<string>>(new Set());
+  const [separating, setSeparating] = useState<PayeeRow | null>(null);
   const [merging, setMerging] = useState<{ from: End; to: End } | null>(null);
 
-  /** Rows with ONE book entry are drag sources and drop targets (`r:<key>`). */
+  /** Every row that stands for one name is a drag source and a drop target (`r:<key>`). */
   const ends = useMemo(() => {
     const map = new Map<string, End>();
-    for (const r of merged?.rows ?? [])
-      if (r.entries.length === 1) map.set(`r:${r.key}`, endOf(r.entries[0]));
+    for (const r of merged?.rows ?? []) {
+      const end = rowEnd(r);
+      if (end) map.set(`r:${r.key}`, end);
+    }
     return map;
   }, [merged]);
   const refuse = (from: End, key: string) => {
@@ -183,7 +198,7 @@ export function PayeesPanel({
             const over = overKey === dropKey;
             const hint = drag && over ? refuse(drag.item, dropKey) : null;
             const isOpen = open.has(r.key);
-            const adoptable = r.empty && !r.mix && canEdit;
+            const adoptable = r.empty && !r.mix && !r.wrapper && canEdit;
             const adopting = adopt.isPending && adopt.variables === r.qboId;
             return (
               <li key={r.key}>
@@ -204,7 +219,14 @@ export function PayeesPanel({
                       <GripVertical className="size-4" />
                     </span>
                   ) : (
-                    <span className="size-4 shrink-0" />
+                    <span
+                      className="size-4 shrink-0"
+                      title={
+                        canEdit && r.entries.length > 1
+                          ? "It stands for several names here, so it cannot be merged as one"
+                          : undefined
+                      }
+                    />
                   )}
                   <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <button
@@ -258,7 +280,13 @@ export function PayeesPanel({
                               One transaction in several categories
                             </span>
                           )}
-                          {!r.entries.length && !r.mix && (
+                          {!r.entries.length && r.wrapper && (
+                            <span>
+                              Each category has its own name now — this one keeps
+                              what was already in QuickBooks
+                            </span>
+                          )}
+                          {!r.entries.length && !r.mix && !r.wrapper && (
                             <span>
                               No transactions in this book
                               {adoptable && " — open it to set it up"}
@@ -276,6 +304,17 @@ export function PayeesPanel({
                       )}
                     </span>
                   </div>
+                  {canEdit && !r.mix && r.wrapper && r.entries.length > 1 && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="shrink-0"
+                      onClick={() => setSeparating(r)}
+                    >
+                      Separate in QuickBooks
+                    </Button>
+                  )}
                   <div className="flex shrink-0 flex-col items-end gap-0.5">
                     <span className="tabular-nums">{money(r.total)}</span>
                     <span className="text-xs tabular-nums text-muted-foreground">
@@ -309,6 +348,11 @@ export function PayeesPanel({
         </ul>
       )}
 
+      <SeparatePayeeDialog
+        companyId={companyId}
+        row={separating}
+        onClose={() => setSeparating(null)}
+      />
       <Dialog
         open={!!merging}
         onOpenChange={(o) => !o && !merge.isPending && setMerging(null)}
