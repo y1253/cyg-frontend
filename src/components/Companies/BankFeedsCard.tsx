@@ -11,13 +11,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import type { BankAccount, BankItem } from '@/api/bankFeeds';
+import type { BankAccount, BankItem, QboBankAccounts } from '@/api/bankFeeds';
 import { useBankFeedsConfig } from '@/hooks/bank/useBankFeedsConfig';
 import { useBankFeedsStatus } from '@/hooks/bank/useBankFeedsStatus';
 import { useConnectBank } from '@/hooks/bank/useConnectBank';
+import { useQboBankAccounts } from '@/hooks/bank/useQboBankAccounts';
 import { useDisconnectBankItem } from '@/hooks/bank/useDisconnectBankItem';
 import { useSyncBankItem } from '@/hooks/bank/useSyncBankItem';
-import { StartDatesDialog } from './bank/StartDatesDialog';
+import { AccountSetupDialog } from './bank/AccountSetupDialog';
 
 function money(value: number | null, currency: string | null): string {
   if (value === null) return '—';
@@ -35,13 +36,22 @@ function StatusBadge({ item }: { item: BankItem }) {
   if (item.status === 'LOGIN_REQUIRED')
     return <Badge variant="destructive">Sign-in needed</Badge>;
   if (item.status === 'ERROR') return <Badge variant="destructive">Error</Badge>;
-  if (!item.setupAt) return <Badge variant="secondary">Start dates needed</Badge>;
+  if (!item.setupAt) return <Badge variant="secondary">Setup needed</Badge>;
   if (item.syncing || !item.historyDone)
     return <Badge variant="secondary">{item.syncing ? 'Syncing…' : 'Loading history…'}</Badge>;
   return <Badge className="bg-[#3BBFB4] text-white hover:bg-[#3BBFB4]">Connected</Badge>;
 }
 
-function AccountRow({ a }: { a: BankAccount }) {
+/** Request #46: where its transactions go in QuickBooks. */
+function qboLine(a: BankAccount, qbo: QboBankAccounts): string {
+  if (!a.qboAccountId) return 'QuickBooks: chosen automatically at the first send';
+  const to = qbo.accounts.find((o) => o.id === a.qboAccountId);
+  return to
+    ? `QuickBooks: ${to.name} · ${to.type}`
+    : 'QuickBooks no longer has the account it goes to — pick one in Account setup';
+}
+
+function AccountRow({ a, qbo }: { a: BankAccount; qbo?: QboBankAccounts }) {
   return (
     <div className="flex items-center justify-between gap-3 py-1 text-sm">
       <div className="min-w-0">
@@ -51,6 +61,9 @@ function AccountRow({ a }: { a: BankAccount }) {
           Filed as {a.accountName}
           {a.startDate ? ` · from ${a.startDate}` : ' · all history'}
         </div>
+        {qbo?.connected && (
+          <div className="text-xs text-muted-foreground">{qboLine(a, qbo)}</div>
+        )}
       </div>
       <div className="shrink-0 text-right tabular-nums">{money(a.currentBalance, a.currency)}</div>
     </div>
@@ -80,6 +93,7 @@ export function BankFeedsCard({
   const [dating, setDating] = useState<BankItem | null>(null);
   const items = status.data?.filter((i) => i.status !== 'REMOVED') ?? [];
   const enabled = config.data?.enabled ?? false;
+  const qbo = useQboBankAccounts(companyId, canConnect && items.length > 0);
 
   const connectAndDate = async (itemId?: number, chooseAccounts = false) => {
     const item = await connect(itemId, chooseAccounts);
@@ -145,11 +159,11 @@ export function BankFeedsCard({
                     <Button
                       size="sm"
                       variant={item.setupAt ? 'ghost' : 'default'}
-                      title="Start dates"
+                      title="Account setup — start dates and QuickBooks accounts"
                       onClick={() => setDating(item)}
                     >
                       <CalendarDays className="size-4" />
-                      {!item.setupAt && 'Start dates'}
+                      {!item.setupAt && 'Account setup'}
                     </Button>
                     <Button
                       size="sm"
@@ -207,7 +221,7 @@ export function BankFeedsCard({
               {item.accounts.length > 0 && (
                 <div className="mt-2 divide-y">
                   {item.accounts.map((a) => (
-                    <AccountRow key={a.id} a={a} />
+                    <AccountRow key={a.id} a={a} qbo={qbo.data} />
                   ))}
                 </div>
               )}
@@ -220,7 +234,7 @@ export function BankFeedsCard({
         )}
       </CardContent>
 
-      <StartDatesDialog companyId={companyId} item={dating} onClose={() => setDating(null)} />
+      <AccountSetupDialog companyId={companyId} item={dating} onClose={() => setDating(null)} />
 
       <Dialog open={confirming !== null} onOpenChange={(open) => !open && setConfirming(null)}>
         <DialogContent>

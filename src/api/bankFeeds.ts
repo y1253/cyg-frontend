@@ -16,6 +16,34 @@ export interface BankAccount {
   currentBalance: number | null;
   /** YYYY-MM-DD — the first day filed; null = all the history there is. */
   startDate: string | null;
+  /** The QuickBooks account its transactions go to; null = found or made at the first send. */
+  qboAccountId?: string | null;
+}
+
+export type QboAccountType = 'Bank' | 'Credit Card';
+
+/** Request #46 (2026-12-22): the QuickBooks accounts a bank can post to. */
+export interface QboBankAccounts {
+  /** false = QuickBooks is not connected or cannot be read (`reason`). */
+  connected: boolean;
+  reason: string | null;
+  accounts: Array<{
+    id: string;
+    name: string;
+    acctNum: string | null;
+    type: string;
+    /** The connected bank account that posts to it now. */
+    usedBy: { id: number; name: string } | null;
+  }>;
+}
+
+/** One account as the setup dialog saves it. */
+export interface BankAccountSetup {
+  id: number;
+  startDate: string | null;
+  /** Absent = as it is; null = automatic. */
+  qboAccountId?: string | null;
+  qboCreate?: { name: string; type: QboAccountType };
 }
 
 export interface BankItem {
@@ -88,18 +116,26 @@ export function bankReconnected(token: string, companyId: number, itemId: number
   });
 }
 
-export function setBankStartDates(
+export function fetchQboBankAccounts(token: string, companyId: number) {
+  return http<QboBankAccounts>({
+    url: `${base(companyId)}/qbo-accounts`,
+    token,
+    errorMessage: 'Failed to load the QuickBooks accounts',
+  });
+}
+
+export function setBankAccounts(
   token: string,
   companyId: number,
   itemId: number,
-  accounts: Array<{ id: number; startDate: string | null }>,
+  accounts: BankAccountSetup[],
 ) {
   return http<BankItem>({
     method: 'PUT',
     url: `${base(companyId)}/${itemId}/accounts`,
     data: { accounts },
     token,
-    errorMessage: 'Could not save the start dates',
+    errorMessage: 'Could not save the account setup',
   });
 }
 

@@ -59,6 +59,15 @@ export function RequestsPage() {
         {newButton}
       </div>
 
+      {/* 2026-12-22 (request #44): every update goes to all staff, but this page lists only
+          your own requests — say so instead of opening a page without it. */}
+      {focusId !== null && requests.isSuccess && !all.some((r) => r.id === focusId) && (
+        <p className="mb-3 rounded-xl border border-dashed px-4 py-3 text-sm text-muted-foreground">
+          Request #{focusId} was sent by a colleague — its details are in the message you got. This page lists
+          only your own requests.
+        </p>
+      )}
+
       {requests.error ? (
         <p className="text-sm text-destructive">{requests.error.message}</p>
       ) : requests.isPending ? (
