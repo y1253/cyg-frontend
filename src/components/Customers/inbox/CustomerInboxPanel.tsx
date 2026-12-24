@@ -1,17 +1,11 @@
-import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AlertTriangle, Mail, RefreshCw, Unplug } from 'lucide-react';
-import { customerInboxAuthUrl } from '@/api/customerInbox';
+import { AlertTriangle, Mail } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { useAuth } from '@/context/AuthContext';
 import { useCustomerInbox } from '@/hooks/intake/useCustomerInbox';
-import { useDisconnectCustomerInbox } from '@/hooks/intake/useDisconnectCustomerInbox';
-import { useSyncCustomerInbox } from '@/hooks/intake/useSyncCustomerInbox';
 import { cn } from '@/lib/utils';
-import { fmtAgo, fmtDateTime } from '../customer-format';
+import { fmtDateTime } from '../customer-format';
 
 const STATUS: Record<string, { label: string; tone: string }> = {
   ANSWERED: { label: 'Answered', tone: 'bg-emerald-50 text-emerald-700' },
@@ -22,44 +16,15 @@ const STATUS: Record<string, { label: string; tone: string }> = {
 };
 
 /**
- * ADMIN: the customer inbox (step12) — ONE firm mailbox customers email statements, receipts
- * and questions to. Connect it with Google or Outlook; every minute new mail is read, the
- * sender matched to a customer by their account email, files go into their books and the
- * AI answers in the thread. A sender with no account is told to sign up on cygfinance.com.
+ * ADMIN: the customer inbox (step12) — the address customers email statements, receipts and
+ * questions to. Since step11 (2026-12-24) it is agent@<our domain> on SendGrid (nothing to
+ * connect): the sender is matched to a customer by their account email, files go into their
+ * books and the AI answers in the thread. A sender with no account is told to sign up.
  */
 export function CustomerInboxPanel() {
-  const { token } = useAuth();
   const navigate = useNavigate();
-  const [connecting, setConnecting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const inbox = useCustomerInbox(connecting);
-  // Look fast only until the popup's work shows up.
-  const waiting = connecting && !inbox.data?.connected;
-  const sync = useSyncCustomerInbox();
-  const disconnect = useDisconnectCustomerInbox();
+  const inbox = useCustomerInbox();
   const data = inbox.data;
-
-  // Give up the fast refresh after 10 minutes (the popup was abandoned).
-  useEffect(() => {
-    if (!connecting) return;
-    const t = setTimeout(() => setConnecting(false), 10 * 60_000);
-    return () => clearTimeout(t);
-  }, [connecting]);
-
-  async function connect(provider: 'google' | 'microsoft', kind: 'work' | 'personal' = 'personal') {
-    setError(null);
-    // Open the window inside the click, or popup blockers eat it.
-    const popup = window.open('', 'customer-inbox-connect', 'width=520,height=680');
-    try {
-      const url = await customerInboxAuthUrl(token!, provider, kind);
-      if (popup) popup.location.href = url;
-      else window.location.href = url;
-      setConnecting(true);
-    } catch (e) {
-      popup?.close();
-      setError(e instanceof Error ? e.message : 'Could not start the connection');
-    }
-  }
 
   return (
     <div className="flex flex-col gap-5">
@@ -80,71 +45,34 @@ export function CustomerInboxPanel() {
         </CardContent>
       </Card>
 
-      {inbox.isLoading ? null : data?.connected ? (
+      {inbox.isLoading ? null : (
         <Card>
-          <CardContent className="flex flex-col gap-4 py-5 sm:flex-row sm:items-center">
-            <div className="min-w-0 flex-1">
+          <CardContent className="flex flex-col gap-2 py-5">
+            {data?.address ? (
               <div className="flex flex-wrap items-center gap-2">
-                <p className="truncate text-base font-semibold">{data.emailAddress}</p>
-                <Badge variant="secondary">{data.provider === 'GOOGLE' ? 'Google' : 'Outlook'}</Badge>
+                <p className="truncate text-base font-semibold">{data.address}</p>
+                <Badge variant="secondary">Our domain</Badge>
                 {!data.replying && (
                   <Badge className="bg-amber-50 text-amber-700" title="INTAKE_AI_REPLY is off on the server">
                     Filing only — AI replies off
                   </Badge>
                 )}
               </div>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Connected {fmtDateTime(data.connectedAt)} · last checked {fmtAgo(data.lastSyncAt)}
+            ) : (
+              <p className="flex items-start gap-1.5 text-sm text-red-700">
+                <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+                <span>The inbox address is not set — add CUSTOMER_ALIAS to the server&apos;s .env.</span>
               </p>
-              {data.lastError && (
-                <p className="mt-2 flex items-start gap-1.5 text-xs text-red-700">
-                  <AlertTriangle size={14} className="mt-px shrink-0" />
-                  <span>
-                    The last check failed: {data.lastError}. Reconnect if it keeps failing.
-                  </span>
-                </p>
-              )}
-            </div>
-            <div className="flex shrink-0 flex-wrap gap-2">
-              <Button variant="outline" size="sm" disabled={sync.isPending} onClick={() => sync.mutate()}>
-                <RefreshCw size={14} className={cn('mr-1.5', sync.isPending && 'animate-spin')} /> Check now
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={disconnect.isPending}
-                onClick={() => disconnect.mutate()}
-                className="text-red-700 hover:text-red-800"
-              >
-                <Unplug size={14} className="mr-1.5" /> Disconnect
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      ) : (
-        <Card>
-          <CardContent className="flex flex-col gap-3 py-6 text-center sm:items-center">
-            <p className="font-medium">No inbox connected</p>
-            <p className="text-sm text-muted-foreground">
-              Sign in to the mailbox customers should write to (e.g. receipts@cygfinance.com).
+            )}
+            <p className="text-xs text-muted-foreground">
+              Every email to this address arrives through SendGrid and is answered from it.
             </p>
-            <div className="flex flex-wrap justify-center gap-2">
-              <Button onClick={() => connect('google')} disabled={waiting}>
-                Connect Google
-              </Button>
-              <Button variant="outline" onClick={() => connect('microsoft')} disabled={waiting}>
-                Connect Outlook
-              </Button>
-            </div>
-            {waiting && <p className="text-xs text-muted-foreground">Finish signing in in the window that opened…</p>}
           </CardContent>
         </Card>
       )}
-      {(error || inbox.error || disconnect.error) && (
-        <p className="text-sm text-destructive">{error ?? inbox.error?.message ?? disconnect.error?.message}</p>
-      )}
+      {inbox.error && <p className="text-sm text-destructive">{inbox.error.message}</p>}
 
-      {data?.connected && (
+      {data && (
         <Card>
           <CardContent className="p-0">
             <Table>
@@ -160,7 +88,7 @@ export function CustomerInboxPanel() {
                 {data.messages.length === 0 && (
                   <TableRow>
                     <TableCell colSpan={4} className="py-8 text-center text-sm text-muted-foreground">
-                      Nothing yet — emails show up here within a minute of arriving.
+                      Nothing yet — emails show up here as soon as they arrive.
                     </TableCell>
                   </TableRow>
                 )}
