@@ -81,10 +81,10 @@ export function usePointerDrag<T>(opts: {
   const ghost = drag
     ? createPortal(
         <div
-          className="pointer-events-none fixed z-[100] max-w-xs truncate rounded-md border bg-background px-2 py-1 text-xs font-medium shadow-lg"
+          className="pointer-events-none fixed z-[100] max-w-xs rounded-md border bg-background px-2 py-1 text-xs font-medium shadow-lg"
           style={{ left: drag.x + 14, top: drag.y + 10 }}
         >
-          {drag.label}
+          <div className="truncate">{drag.label}</div>
           {refusal && <div className="font-normal text-destructive">{refusal}</div>}
         </div>,
         document.body,

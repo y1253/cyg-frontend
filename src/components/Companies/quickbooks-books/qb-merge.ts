@@ -6,7 +6,7 @@ export const QB_TYPE: Record<string, { label: string; one: string; style: string
   Employee: { label: 'Employee', one: 'an employee', style: 'bg-violet-50 text-violet-800 ring-violet-200' },
 };
 
-type End = Pick<QbRule, 'key' | 'type' | 'isMix' | 'leftover'>;
+type End = Pick<QbRule, 'key' | 'nameId' | 'type' | 'isMix' | 'leftover'>;
 
 /** What can be said at once while dragging; the server checks everything again. */
 export function qbMergeRefusal(from: End, into: End): string | null {
@@ -15,7 +15,8 @@ export function qbMergeRefusal(from: End, into: End): string | null {
     const one = (t: string | null) => QB_TYPE[t ?? '']?.one ?? 'another type';
     return `This is ${one(from.type)}, that is ${one(into.type)} — QuickBooks cannot merge them`;
   }
-  if (into.leftover) return 'It has one name for each category now — drop it on one of those';
+  if (into.leftover && from.nameId === into.nameId) return 'It is already one of its names';
+  if (into.leftover && from.isMix) return 'This one is for transactions with several categories';
   if (into.isMix && !from.isMix) return 'That name is for transactions with several categories';
   return null;
 }

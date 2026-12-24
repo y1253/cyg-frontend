@@ -129,9 +129,12 @@ export interface QbRule {
   /** null = it shares its name with no other. */
   primary: boolean | null;
   type: string | null;
+  /** What is in QuickBooks under it. */
   count: number;
+  /** Bank rows filed under it that are not in QuickBooks (yet). */
+  waiting: number;
   last: string | null;
-  /** The old name of a business that now has one per category: nothing new goes to it. */
+  /** The old name of a business that now has one per category, with no category of its own. */
   leftover: boolean;
   rules: QbDescription[];
 }
@@ -214,10 +217,18 @@ export const fetchQbTransactions = (
   offset: number,
   q: string,
   filter: 'failed' | null,
+  /** Only what is under one row of the Rules tab. */
+  under?: QbNameRef,
 ) =>
   http<{ rows: QbTransaction[]; nextOffset: number | null }>({
     url: `${base(companyId)}/transactions`,
-    params: { offset, ...(q ? { q } : {}), ...(filter ? { filter } : {}) },
+    params: {
+      offset,
+      ...(q ? { q } : {}),
+      ...(filter ? { filter } : {}),
+      ...(under ? { nameId: under.nameId } : {}),
+      ...(under?.subNameId ? { subNameId: under.subNameId } : {}),
+    },
     errorMessage: 'Failed to load the transactions',
   });
 

@@ -20,6 +20,7 @@ export function QbRuleRow({
   onDragStart,
   onEdit,
   onDescription,
+  onTransactions,
 }: {
   companyId: number;
   row: QbRule;
@@ -30,6 +31,8 @@ export function QbRuleRow({
   onEdit: () => void;
   /** null = add one. */
   onDescription: (rule: QbDescription | null) => void;
+  /** Shows what the number counts. */
+  onTransactions: () => void;
 }) {
   const primary = useSetQbPrimary(companyId);
   const remove = useRemoveQbRule(companyId);
@@ -78,9 +81,21 @@ export function QbRuleRow({
           )}
         </div>
         <div className="text-xs text-muted-foreground">
-          {row.count ? `${row.count} transaction${row.count === 1 ? '' : 's'}` : 'No transactions'}
+          {row.count || row.waiting ? (
+            <button
+              type="button"
+              className="underline decoration-dotted underline-offset-2 hover:text-foreground"
+              title="Show them"
+              onClick={onTransactions}
+            >
+              {row.count} transaction{row.count === 1 ? '' : 's'}
+              {row.waiting > 0 && `, ${row.waiting} not in QuickBooks yet`}
+            </button>
+          ) : (
+            'No transactions'
+          )}
           {row.last ? `, last ${new Date(`${row.last}T00:00:00`).toLocaleDateString()}` : ''}
-          {row.leftover && ' · it has one name for each category now'}
+          {row.leftover && ' · the old name: it has one for each category now'}
         </div>
       </TableCell>
       <TableCell>

@@ -3,6 +3,7 @@ import { qbMergeRefusal } from './qb-merge';
 
 const row = (key: string, over = {}) => ({
   key,
+  nameId: key.charCodeAt(0),
   type: 'Vendor',
   isMix: false,
   leftover: false,
@@ -14,11 +15,13 @@ describe('qbMergeRefusal', () => {
     expect(qbMergeRefusal(row('a'), row('b'))).toBeNull();
     expect(qbMergeRefusal(row('a', { leftover: true }), row('b'))).toBeNull();
     expect(qbMergeRefusal(row('a', { isMix: true }), row('b', { isMix: true }))).toBeNull();
+    expect(qbMergeRefusal(row('a'), row('b', { leftover: true }))).toBeNull();
   });
-  it('refuses itself, another type, a leftover and a mix', () => {
+  it('refuses itself, another type, its own old name and a mix', () => {
     expect(qbMergeRefusal(row('a'), row('a'))).toBeTruthy();
     expect(qbMergeRefusal(row('a'), row('b', { type: 'Customer' }))).toContain('a supplier');
-    expect(qbMergeRefusal(row('a'), row('b', { leftover: true }))).toBeTruthy();
+    expect(qbMergeRefusal(row('a'), row('b', { leftover: true, nameId: 97 }))).toBeTruthy();
+    expect(qbMergeRefusal(row('a', { isMix: true }), row('b', { leftover: true }))).toBeTruthy();
     expect(qbMergeRefusal(row('a'), row('b', { isMix: true }))).toBeTruthy();
   });
 });

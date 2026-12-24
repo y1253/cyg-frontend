@@ -12,6 +12,7 @@ import { useQbStatus } from '@/hooks/quickbooks-books/useQbStatus';
 import { QbDescriptionDialog } from './QbDescriptionDialog';
 import { QbMergeDialog } from './QbMergeDialog';
 import { QbMergeResultNote } from './QbMergeResultNote';
+import { QbNameTransactionsDialog } from './QbNameTransactionsDialog';
 import { QbNameDialog } from './QbNameDialog';
 import { QbRuleRow } from './QbRuleRow';
 import { qbMergeRefusal } from './qb-merge';
@@ -28,6 +29,7 @@ export function QbRulesSection({ companyId, canEdit }: { companyId: number; canE
   const rules = useQbRules(companyId, q);
   const options = useQbOptions(companyId, canEdit);
   const [editing, setEditing] = useState<QbRule | null>(null);
+  const [showing, setShowing] = useState<QbRule | null>(null);
   /** `rule` null = a new description. */
   const [describing, setDescribing] = useState<{ row: QbRule; rule: QbDescription | null } | null>(
     null,
@@ -104,6 +106,7 @@ export function QbRulesSection({ companyId, canEdit }: { companyId: number; canE
                   over={drag?.over === r.key ? (refusal ? 'refused' : 'drop') : null}
                   onDragStart={start(r, r.name)}
                   onEdit={() => setEditing(r)}
+                  onTransactions={() => setShowing(r)}
                   onDescription={(rule) => setDescribing({ row: r, rule })}
                 />
               ))}
@@ -128,6 +131,13 @@ export function QbRulesSection({ companyId, canEdit }: { companyId: number; canE
           options={options.data}
           depositsHeld={status?.depositsHeld ?? true}
           onClose={() => setEditing(null)}
+        />
+      )}
+      {showing && (
+        <QbNameTransactionsDialog
+          companyId={companyId}
+          row={showing}
+          onClose={() => setShowing(null)}
         />
       )}
       {describing && (

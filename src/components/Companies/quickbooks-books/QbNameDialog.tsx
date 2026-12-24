@@ -32,8 +32,7 @@ export function QbNameDialog({
   const edit = useEditQbName(companyId);
   const [name, setName] = useState(row.name);
   const [category, setCategory] = useState(row.category || null);
-  // The old name of a split one has no category of its own.
-  const hasCategory = !row.isMix && !row.leftover;
+  const hasCategory = !row.isMix;
   const nameChanged = !!name.trim() && name.trim() !== row.name;
   const categoryChanged = hasCategory && !!category && category !== row.category;
   return (
@@ -81,6 +80,11 @@ export function QbNameDialog({
                 value={category}
                 onChange={setCategory}
               />
+              {row.leftover && (
+                <p className="text-xs text-muted-foreground">
+                  {row.name} holds this category itself then. Its other names stay as they are.
+                </p>
+              )}
               {categoryChanged && row.count > 0 && (
                 <p className="text-xs text-muted-foreground">
                   Its transactions move to this category in QuickBooks, except those edited one by
