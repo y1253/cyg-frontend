@@ -18,6 +18,7 @@ import { useSetUpdateQuickBooks } from '@/hooks/quickbooks/useSetUpdateQuickBook
 import { ImportStatusLine } from './ImportStatusLine';
 import { QboImportDialog } from './QboImportDialog';
 import { QboPullButton } from './QboPullButton';
+import { QbBooksPanel } from './quickbooks-books/QbBooksPanel';
 
 /**
  * step2.md (2026-11-04): the company's QuickBooks Online file. An ADMIN connects it once
@@ -99,9 +100,17 @@ export function QuickBooksCard({
           </div>
         )}
         {s?.connected && !s.needsReconnect && (
+          <QbBooksPanel
+            companyId={companyId}
+            canConnect={canConnect}
+            oldRunning={{ status: s.importStatus, error: s.importError }}
+          />
+        )}
+        {/* The old way (through the customer's books), only for a company still on it. */}
+        {s?.connected && !s.needsReconnect && !s.transferOn && s.updateQuickbooks && (
           <div className="flex flex-wrap items-center gap-2 rounded-md border px-3 py-2">
             <div className="flex min-w-0 flex-1 flex-col">
-              <span className="text-sm font-medium">Send bank transactions to QuickBooks</span>
+              <span className="text-sm font-medium">Sent through cygfinance.com (the old way)</span>
               <span className="text-xs text-muted-foreground">
                 {s.updateQuickbooks
                   ? `On since ${new Date(s.updateQuickbooks).toLocaleString()} — every new bank transaction is entered with its category, and category / name changes are updated there.`
@@ -148,7 +157,7 @@ export function QuickBooksCard({
             )}
           </div>
         )}
-        {s?.connected && !s.needsReconnect && canConnect && (
+        {s?.connected && !s.needsReconnect && canConnect && !s.transferOn && s.updateQuickbooks && (
           <QboPullButton companyId={companyId} />
         )}
         {setUpdate.isError && (

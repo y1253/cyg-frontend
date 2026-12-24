@@ -1,0 +1,286 @@
+import { http } from './client';
+
+/**
+ * step9 (2026-12-24): a company's own QuickBooks books, kept by the internal API
+ * (`/api/companies/:id/quickbooks-books`). Every change is written to QuickBooks at once.
+ */
+export interface QbTransferResult {
+  transactions: number;
+  names: number;
+  splitNames: number;
+  made: string[];
+  moved: number;
+  madeTopLevel: number;
+  /** What stays as it is in QuickBooks, and why. */
+  skipped: string[];
+}
+
+export interface QbRun {
+  kind: 'TURN_ON' | 'SYNC';
+  running: boolean;
+  note: string;
+  startedAt: string;
+  finishedAt: string | null;
+  error: string | null;
+  result: QbTransferResult | null;
+  sync: { created: number; updated: number; removed: number } | null;
+}
+
+export interface QbBooksStatus {
+  connected: boolean;
+  /** Since when the books are on; null = off. */
+  on: string | null;
+  /** YYYY-MM-DD — the first day brought in. */
+  since: string | null;
+  lastPulledAt: string | null;
+  transactions: number;
+  failed: number;
+  /** Changes to deposits already in QuickBooks are switched off on the server. */
+  depositsHeld: boolean;
+  run: QbRun | null;
+  /** Transactions still being updated after an edit. */
+  job: { label: string; done: number; total: number } | null;
+}
+
+export interface QbPart {
+  category: string;
+  amount: number;
+  description: string;
+}
+
+export interface QbTransaction {
+  id: number;
+  date: string | null;
+  name: string | null;
+  description: string;
+  bankDescription: string | null;
+  category: string;
+  /** + = money in. */
+  amount: number;
+  account: string | null;
+  type: string | null;
+  docNumber: string | null;
+  className: string | null;
+  locationName: string | null;
+  customerName: string | null;
+  taxCode: string | null;
+  customFields: Array<{ id: string; name: string; value: string }> | null;
+  source: string;
+  /** Why it cannot be changed here; null = it can. */
+  locked: string | null;
+  qbo: { id: string | null; status: string; error: string | null; syncedAt: string | null };
+  /** Every part of a split; empty = one category. */
+  parts: QbPart[];
+}
+
+export interface QbOption {
+  id: string;
+  name: string;
+}
+
+export interface QbOptions {
+  categories: Array<{ name: string; type: string }>;
+  classes: QbOption[];
+  locations: QbOption[];
+  customers: QbOption[];
+  taxCodes: QbOption[];
+  names: string[];
+}
+
+export interface QbTransactionEdit {
+  name?: string;
+  category?: string;
+  scope?: 'ALWAYS' | 'ONCE';
+  memo?: string;
+  /** null = take it off. */
+  classId?: string | null;
+  locationId?: string | null;
+  customerId?: string | null;
+  taxCodeId?: string | null;
+}
+
+export interface QbRule {
+  key: string;
+  nameId: number;
+  subNameId: number | null;
+  name: string;
+  category: string | null;
+  isMix: boolean;
+  /** null = it shares its name with no other. */
+  primary: boolean | null;
+  type: string | null;
+  count: number;
+  last: string | null;
+  rules: Array<{ id: number; kind: 'DESCRIPTION' | 'CONTAINS'; text: string }>;
+}
+
+export interface QbBankAccount {
+  id: number;
+  name: string;
+  mask: string | null;
+  type: string;
+  currency: string | null;
+  currentBalance: number | null;
+  startDate: string | null;
+  qboAccountId: string | null;
+  suggestedQboAccountId: string | null;
+}
+
+export interface QbBankItem {
+  id: number;
+  institutionName: string | null;
+  status: 'ACTIVE' | 'LOGIN_REQUIRED' | 'ERROR' | 'REMOVED';
+  error: string | null;
+  historyDone: boolean;
+  lastSyncAt: string | null;
+  syncing: boolean;
+  accounts: QbBankAccount[];
+}
+
+export interface QbBanks {
+  configured: boolean;
+  items: QbBankItem[];
+  /** The first day a bank can start: older rows cannot be checked against QuickBooks. */
+  minStart: string;
+  today: string;
+  choices: Array<{ id: string; name: string; type: string }>;
+}
+
+export interface QbBankSetup {
+  id: number;
+  startDate: string | null;
+  qboAccountId: string | null;
+  create?: boolean;
+}
+
+/** How many other transactions are being updated after the answer. */
+export interface QbFollowing {
+  following: number;
+}
+
+const base = (companyId: number) => `/api/companies/${companyId}/quickbooks-books`;
+const feeds = (companyId: number) => `/api/bank-feeds/companies/${companyId}`;
+
+export const fetchQbStatus = (companyId: number) =>
+  http<QbBooksStatus>({ url: `${base(companyId)}/status`, errorMessage: 'Failed to load the QuickBooks books' });
+
+export const turnOnQb = (companyId: number, since: string | null) =>
+  http<QbRun>({ method: 'POST', url: `${base(companyId)}/turn-on`, data: { since }, errorMessage: 'Could not turn it on' });
+
+export const turnOffQb = (companyId: number) =>
+  http<void>({ method: 'POST', url: `${base(companyId)}/turn-off`, errorMessage: 'Could not turn it off' });
+
+export const syncQb = (companyId: number) =>
+  http<QbRun>({ method: 'POST', url: `${base(companyId)}/sync`, errorMessage: 'Could not sync from QuickBooks' });
+
+export const fetchQbOptions = (companyId: number) =>
+  http<QbOptions>({ url: `${base(companyId)}/options`, errorMessage: 'Failed to load the QuickBooks lists' });
+
+export const fetchQbTransactions = (
+  companyId: number,
+  offset: number,
+  q: string,
+  filter: 'failed' | null,
+) =>
+  http<{ rows: QbTransaction[]; nextOffset: number | null }>({
+    url: `${base(companyId)}/transactions`,
+    params: { offset, ...(q ? { q } : {}), ...(filter ? { filter } : {}) },
+    errorMessage: 'Failed to load the transactions',
+  });
+
+export const editQbTransaction = (companyId: number, id: number, data: QbTransactionEdit) =>
+  http<QbFollowing>({
+    method: 'PATCH',
+    url: `${base(companyId)}/transactions/${id}`,
+    data,
+    errorMessage: 'QuickBooks did not take the change',
+  });
+
+export const splitQbTransaction = (
+  companyId: number,
+  id: number,
+  lines: Array<{ category: string; amount: number; description?: string }>,
+) =>
+  http<QbFollowing>({
+    method: 'PUT',
+    url: `${base(companyId)}/transactions/${id}/split`,
+    data: { lines },
+    errorMessage: 'QuickBooks did not take the split',
+  });
+
+export const retryQbTransaction = (companyId: number, id: number) =>
+  http<QbFollowing>({
+    method: 'POST',
+    url: `${base(companyId)}/transactions/${id}/retry`,
+    errorMessage: 'It could not be sent again',
+  });
+
+export const fetchQbRules = (companyId: number, q: string, offset: number) =>
+  http<{ rows: QbRule[]; total: number; nextOffset: number | null }>({
+    url: `${base(companyId)}/rules`,
+    params: { offset, ...(q ? { q } : {}) },
+    errorMessage: 'Failed to load the rules',
+  });
+
+export const editQbName = (
+  companyId: number,
+  row: Pick<QbRule, 'nameId' | 'subNameId'>,
+  data: { name?: string; category?: string },
+) =>
+  http<QbFollowing>({
+    method: 'PATCH',
+    url: row.subNameId
+      ? `${base(companyId)}/sub-names/${row.subNameId}`
+      : `${base(companyId)}/names/${row.nameId}`,
+    data,
+    errorMessage: 'QuickBooks did not take the change',
+  });
+
+export const setQbPrimary = (companyId: number, subNameId: number) =>
+  http<void>({
+    method: 'POST',
+    url: `${base(companyId)}/sub-names/${subNameId}/primary`,
+    errorMessage: 'Could not make it the primary one',
+  });
+
+export const addQbRule = (
+  companyId: number,
+  data: { matchType: 'DESCRIPTION' | 'CONTAINS'; text: string; nameId: number; subNameId?: number },
+) =>
+  http<void>({ method: 'POST', url: `${base(companyId)}/rules`, data, errorMessage: 'Could not add the rule' });
+
+export const removeQbRule = (companyId: number, ruleId: number) =>
+  http<void>({ method: 'DELETE', url: `${base(companyId)}/rules/${ruleId}`, errorMessage: 'Could not remove the rule' });
+
+export const fetchQbBanks = (companyId: number) =>
+  http<QbBanks>({ url: `${base(companyId)}/banks`, errorMessage: 'Failed to load the banks' });
+
+export const setupQbBank = (companyId: number, itemId: number, accounts: QbBankSetup[]) =>
+  http<QbBanks>({
+    method: 'PUT',
+    url: `${base(companyId)}/banks/${itemId}`,
+    data: { accounts },
+    errorMessage: 'Could not save the bank setup',
+  });
+
+export const createQbBankLink = (companyId: number, itemId?: number) =>
+  http<{ linkToken: string }>({
+    method: 'POST',
+    url: `${feeds(companyId)}/link-token`,
+    data: itemId ? { itemId } : {},
+    errorMessage: 'Could not start the bank connection',
+  });
+
+export const exchangeQbBank = (companyId: number, publicToken: string) =>
+  http<{ id: number }>({
+    method: 'POST',
+    url: `${feeds(companyId)}/exchange`,
+    data: { publicToken },
+    errorMessage: 'Could not connect the bank',
+  });
+
+export const syncQbBank = (itemId: number) =>
+  http<unknown>({ method: 'POST', url: `/api/bank-feeds/items/${itemId}/sync`, errorMessage: 'Could not refresh the bank' });
+
+export const disconnectQbBank = (itemId: number) =>
+  http<unknown>({ method: 'DELETE', url: `/api/bank-feeds/items/${itemId}`, errorMessage: 'Could not disconnect the bank' });

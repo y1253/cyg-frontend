@@ -31,6 +31,7 @@ import { GLOBAL_UI_KEY, getGlobalUI, getTodoUrgency, formatDate, COUNTRY_LABELS,
 import { useAuth } from '@/context/AuthContext';
 import { useNotifications } from '@/context/NotificationContext';
 import { useCompany } from '@/hooks/companies/useCompany';
+import { useQuickBooksStatus } from '@/hooks/quickbooks/useQuickBooksStatus';
 import { useDeleteCompany } from '@/hooks/companies/useDeleteCompany';
 import { usePermanentDeleteCompany } from '@/hooks/companies/usePermanentDeleteCompany';
 import { useRestoreCompany } from '@/hooks/companies/useRestoreCompany';
@@ -59,6 +60,9 @@ import { BankTransactionsSection } from './BankTransactionsSection';
 import { CommunicationsTab } from './CommunicationsTab';
 import { CustomerAccountDialog } from './CustomerAccountDialog';
 import { CustomerRulesSection } from './CustomerRulesSection';
+import { QbBankFeedsCard } from './quickbooks-books/QbBankFeedsCard';
+import { QbRulesSection } from './quickbooks-books/QbRulesSection';
+import { QbTransactionsSection } from './quickbooks-books/QbTransactionsSection';
 import { DataSourcesCard } from './DataSourcesCard';
 import { InternalCommunicationsTab } from './InternalCommunicationsTab';
 import { PhoneNumberSection } from './PhoneNumberSection';
@@ -78,6 +82,8 @@ export function CompanyDetailPage() {
   // source of truth moved. A manager is an admin everywhere inside a company.
   const isAdmin = canManage(user);
   const companyId = Number(id);
+  // step9 (2026-12-24): its own QuickBooks books instead of the customer's.
+  const qbBooks = !!useQuickBooksStatus(companyId).data?.transferOn;
   // step8 (#22): the "Customer account" picker — ADMIN only (the user's rule).
   const [customerDialogOpen, setCustomerDialogOpen] = useState(false);
   const navigate = useNavigate();
@@ -869,7 +875,11 @@ export function CompanyDetailPage() {
             <QuickBooksCard companyId={company.id} canConnect={isSuperAdmin(user)} />
 
             {/* step2.md: bank feeds through Plaid — an admin connects the bank login */}
-            <BankFeedsCard companyId={company.id} canConnect={isSuperAdmin(user)} />
+            {qbBooks ? (
+              <QbBankFeedsCard companyId={company.id} canConnect={isSuperAdmin(user)} />
+            ) : (
+              <BankFeedsCard companyId={company.id} canConnect={isSuperAdmin(user)} />
+            )}
 
             {/* Billing (admin only) */}
             {isAdmin && (
@@ -1150,12 +1160,20 @@ export function CompanyDetailPage() {
 
         {/* ── Rules tab — the customer's own bookkeeping rules (step2) ── */}
         {tab === 'rules' && (
-          <CustomerRulesSection companyId={companyId} canEdit={isAdmin} />
+          qbBooks ? (
+            <QbRulesSection companyId={companyId} canEdit={isAdmin} />
+          ) : (
+            <CustomerRulesSection companyId={companyId} canEdit={isAdmin} />
+          )
         )}
 
         {/* ── Bank transactions tab — the customer API's categorised bank rows (step11) ── */}
         {tab === 'bank' && (
-          <BankTransactionsSection companyId={companyId} canEdit={isAdmin} />
+          qbBooks ? (
+            <QbTransactionsSection companyId={companyId} canEdit={isAdmin} />
+          ) : (
+            <BankTransactionsSection companyId={companyId} canEdit={isAdmin} />
+          )
         )}
 
         {/* ── Agents tab (step12; kept mounted once visited, like Communications below —

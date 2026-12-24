@@ -159,7 +159,7 @@ export function keysFor(event: RealtimeEvent): unknown[][] {
     // step11.md (2026-11-25): the popup draws the payload (useRealtime → qbo-import-bus); a
     // finished import may have switched the push on, and changed the customer's rules.
     case 'qbo-import':
-      return perCompany('quickbooks', 'customer-rules');
+      return perCompany('quickbooks', 'customer-rules', 'quickbooks-books');
 
     // 2026-12-13: sent only to the staff on a request — their Building together list.
     case 'feature-requests':

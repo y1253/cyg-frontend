@@ -16,6 +16,8 @@ export interface QuickBooksStatus {
   importStatus: 'PROCESSING' | 'COMPLETE' | 'FAILED' | null;
   importStatusAt: string | null;
   importError: string | null;
+  /** step9 (2026-12-24): the company's own QuickBooks books are on since; null = off. */
+  transferOn: string | null;
 }
 
 const base = (companyId: number) => `/api/quickbooks/companies/${companyId}`;

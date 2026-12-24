@@ -20,11 +20,20 @@ const PERIODS = [
 
 type PeriodKey = (typeof PERIODS)[number]['key'];
 
+const OLD_HINT =
+  'Older history is often messy. Only transactions from this date on are read. The rest is done for you: a payee filed under several categories is split into sub-names (its QuickBooks payee becomes “name-mix”), QuickBooks wins over the customer’s own rules, and QuickBooks’ history is fixed to match.';
+
 export function PeriodStep({
   busy,
+  label = 'Clean up and learn from QuickBooks transactions since when?',
+  hint = OLD_HINT,
+  action = 'Read QuickBooks',
   onStart,
 }: {
   busy: boolean;
+  label?: string;
+  hint?: string;
+  action?: string;
   onStart: (since: string | null) => void;
 }) {
   const [period, setPeriod] = useState<PeriodKey>('1y');
@@ -34,13 +43,8 @@ export function PeriodStep({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
-        <Label>Clean up and learn from QuickBooks transactions since when?</Label>
-        <p className="text-xs text-muted-foreground">
-          Older history is often messy. Only transactions from this date on are read. The rest
-          is done for you: a payee filed under several categories is split into sub-names (its
-          QuickBooks payee becomes &ldquo;name-mix&rdquo;), QuickBooks wins over the
-          customer&rsquo;s own rules, and QuickBooks&rsquo; history is fixed to match.
-        </p>
+        <Label>{label}</Label>
+        <p className="text-xs text-muted-foreground">{hint}</p>
       </div>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {PERIODS.map((p) => (
@@ -71,7 +75,7 @@ export function PeriodStep({
           disabled={busy || (period === 'date' && !date)}
           onClick={() => onStart(period === 'all' ? null : since)}
         >
-          {busy && <Loader2 className="size-4 animate-spin" />} Read QuickBooks
+          {busy && <Loader2 className="size-4 animate-spin" />} {action}
         </Button>
       </div>
     </div>
