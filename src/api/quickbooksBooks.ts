@@ -40,6 +40,26 @@ export interface QbBooksStatus {
   run: QbRun | null;
   /** Transactions still being updated after an edit. */
   job: { label: string; done: number; total: number } | null;
+  /** How the last merge of two names ended. */
+  merge: QbMergeResult | null;
+}
+
+export interface QbMergeResult {
+  from: string;
+  into: string;
+  moved: number;
+  /** The old name is inactive in QuickBooks now. */
+  closed: boolean;
+  notes: string[];
+  finishedAt: string;
+}
+
+export interface QbMergePreview {
+  from: string;
+  into: string;
+  category: string | null;
+  moves: number;
+  stays: Array<{ count: number; why: string }>;
 }
 
 export interface QbPart {
@@ -111,8 +131,21 @@ export interface QbRule {
   type: string | null;
   count: number;
   last: string | null;
-  rules: Array<{ id: number; kind: 'DESCRIPTION' | 'CONTAINS'; text: string }>;
+  /** The old name of a business that now has one per category: nothing new goes to it. */
+  leftover: boolean;
+  rules: QbDescription[];
 }
+
+export interface QbDescription {
+  id: number;
+  kind: 'DESCRIPTION' | 'CONTAINS';
+  text: string;
+  /** Several names of the business have it: the primary gets the transaction. */
+  shared: boolean;
+}
+
+/** One row of the Rules tab. */
+export type QbNameRef = Pick<QbRule, 'nameId' | 'subNameId'>;
 
 export interface QbBankAccount {
   id: number;
@@ -245,9 +278,46 @@ export const setQbPrimary = (companyId: number, subNameId: number) =>
 
 export const addQbRule = (
   companyId: number,
-  data: { matchType: 'DESCRIPTION' | 'CONTAINS'; text: string; nameId: number; subNameId?: number },
+  data: { matchType: 'DESCRIPTION' | 'CONTAINS'; text: string; nameId: number; subNameId?: number; take?: boolean },
 ) =>
   http<void>({ method: 'POST', url: `${base(companyId)}/rules`, data, errorMessage: 'Could not add the rule' });
+
+export const editQbRule = (
+  companyId: number,
+  ruleId: number,
+  data: { matchType: 'DESCRIPTION' | 'CONTAINS'; text: string; onlySubNameId?: number; take?: boolean },
+) =>
+  http<void>({
+    method: 'PATCH',
+    url: `${base(companyId)}/rules/${ruleId}`,
+    data,
+    errorMessage: 'Could not change the description',
+  });
+
+const mergeBody = (from: QbNameRef, into: QbNameRef) => {
+  const ref = (r: QbNameRef) => ({
+    nameId: r.nameId,
+    ...(r.subNameId ? { subNameId: r.subNameId } : {}),
+  });
+  return { from: ref(from), into: ref(into) };
+};
+
+/** What the merge would do; changes nothing. */
+export const previewQbMerge = (companyId: number, from: QbNameRef, into: QbNameRef) =>
+  http<QbMergePreview>({
+    method: 'POST',
+    url: `${base(companyId)}/names/merge/preview`,
+    data: mergeBody(from, into),
+    errorMessage: 'The names could not be checked',
+  });
+
+export const mergeQbNames = (companyId: number, from: QbNameRef, into: QbNameRef) =>
+  http<QbFollowing>({
+    method: 'POST',
+    url: `${base(companyId)}/names/merge`,
+    data: mergeBody(from, into),
+    errorMessage: 'The names could not be merged',
+  });
 
 export const removeQbRule = (companyId: number, ruleId: number) =>
   http<void>({ method: 'DELETE', url: `${base(companyId)}/rules/${ruleId}`, errorMessage: 'Could not remove the rule' });

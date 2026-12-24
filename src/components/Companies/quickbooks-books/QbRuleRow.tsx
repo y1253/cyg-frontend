@@ -1,16 +1,14 @@
-import { Pencil, Plus, Star, X } from 'lucide-react';
+import { useState, type PointerEvent } from 'react';
+import { GripVertical, Pencil, Plus, Star, Users, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { TableCell, TableRow } from '@/components/ui/table';
-import type { QbRule } from '@/api/quickbooksBooks';
+import type { QbDescription, QbRule } from '@/api/quickbooksBooks';
 import { useRemoveQbRule } from '@/hooks/quickbooks-books/useRemoveQbRule';
 import { useSetQbPrimary } from '@/hooks/quickbooks-books/useSetQbPrimary';
+import { cn } from '@/lib/utils';
+import { QB_TYPE } from './qb-merge';
 
-const TYPES: Record<string, string> = {
-  Vendor: 'Supplier',
-  Customer: 'Customer',
-  Employee: 'Employee',
-};
 const SHOWN = 4;
 
 /** One QuickBooks name with its category and the bank descriptions that give it. */
@@ -18,30 +16,71 @@ export function QbRuleRow({
   companyId,
   row,
   canEdit,
+  over,
+  onDragStart,
   onEdit,
-  onAddRule,
+  onDescription,
 }: {
   companyId: number;
   row: QbRule;
   canEdit: boolean;
+  /** Another name is held above it. */
+  over: 'drop' | 'refused' | null;
+  onDragStart: (e: PointerEvent) => void;
   onEdit: () => void;
-  onAddRule: () => void;
+  /** null = add one. */
+  onDescription: (rule: QbDescription | null) => void;
 }) {
   const primary = useSetQbPrimary(companyId);
   const remove = useRemoveQbRule(companyId);
+  const [all, setAll] = useState(false);
   const error = primary.error ?? remove.error;
+  const type = QB_TYPE[row.type ?? ''];
   return (
-    <TableRow>
+    <TableRow
+      data-drop-key={canEdit ? row.key : undefined}
+      className={cn(
+        over === 'drop' && 'bg-teal-50 ring-1 ring-teal-400 ring-inset hover:bg-teal-50',
+        over === 'refused' && 'bg-muted',
+      )}
+    >
+      {canEdit && (
+        <TableCell className="w-8 pr-0">
+          <span
+            title="Drag onto another name to merge"
+            className="block cursor-grab touch-none text-muted-foreground select-none hover:text-foreground"
+            onPointerDown={onDragStart}
+          >
+            <GripVertical className="size-4" />
+          </span>
+        </TableCell>
+      )}
       <TableCell className="whitespace-normal">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-medium">{row.name}</span>
+          {type && (
+            <span
+              className={cn(
+                'rounded px-1.5 py-px text-xs font-medium ring-1 ring-inset',
+                type.style,
+              )}
+            >
+              {type.label}
+            </span>
+          )}
           {row.primary && (
-            <Badge className="bg-[#2CA01C] text-white hover:bg-[#2CA01C]">Primary</Badge>
+            <Badge
+              className="bg-[#2CA01C] text-white hover:bg-[#2CA01C]"
+              title="Gets the descriptions that several names of this business share"
+            >
+              Primary
+            </Badge>
           )}
         </div>
         <div className="text-xs text-muted-foreground">
-          {TYPES[row.type ?? ''] ?? ''} · {row.count} transactions
+          {row.count ? `${row.count} transaction${row.count === 1 ? '' : 's'}` : 'No transactions'}
           {row.last ? `, last ${new Date(`${row.last}T00:00:00`).toLocaleDateString()}` : ''}
+          {row.leftover && ' · it has one name for each category now'}
         </div>
       </TableCell>
       <TableCell>
@@ -57,34 +96,52 @@ export function QbRuleRow({
       </TableCell>
       <TableCell className="max-w-96 whitespace-normal">
         <div className="flex flex-wrap items-center gap-1">
-          {row.rules.slice(0, SHOWN).map((r) => (
-            <Badge key={r.id} variant="secondary" className="max-w-full gap-1 font-normal">
-              <span className="truncate" title={r.text}>
-                {r.kind === 'CONTAINS' ? `contains “${r.text}”` : r.text}
-              </span>
-              {canEdit && (
-                <button
-                  type="button"
-                  aria-label={`Remove ${r.text}`}
-                  className="shrink-0"
-                  disabled={remove.isPending}
-                  onClick={() => remove.mutate(r.id)}
-                >
-                  <X className="size-3" />
-                </button>
-              )}
-            </Badge>
-          ))}
+          {row.rules.slice(0, all ? undefined : SHOWN).map((r) => {
+            const text = r.kind === 'CONTAINS' ? `contains “${r.text}”` : r.text;
+            return (
+              <Badge key={r.id} variant="secondary" className="max-w-full gap-1 font-normal">
+                {r.shared && (
+                  <span title="Shared by the names of this business — the primary one gets it">
+                    <Users className="size-3 text-[#2CA01C]" aria-label="Shared, goes to the primary" />
+                  </span>
+                )}
+                {canEdit ? (
+                  <button
+                    type="button"
+                    className="truncate hover:underline"
+                    title={`${r.text} — click to change it`}
+                    onClick={() => onDescription(r)}
+                  >
+                    {text}
+                  </button>
+                ) : (
+                  <span className="truncate" title={r.text}>
+                    {text}
+                  </span>
+                )}
+                {canEdit && (
+                  <button
+                    type="button"
+                    aria-label={`Remove ${r.text}`}
+                    title={r.shared ? 'Remove it from every name of this business' : 'Remove'}
+                    className="shrink-0"
+                    disabled={remove.isPending}
+                    onClick={() => remove.mutate(r.id)}
+                  >
+                    <X className="size-3" />
+                  </button>
+                )}
+              </Badge>
+            );
+          })}
           {row.rules.length > SHOWN && (
-            <span
-              className="text-xs text-muted-foreground"
-              title={row.rules
-                .slice(SHOWN)
-                .map((r) => r.text)
-                .join('\n')}
+            <button
+              type="button"
+              className="text-xs text-muted-foreground hover:underline"
+              onClick={() => setAll((v) => !v)}
             >
-              +{row.rules.length - SHOWN} more
-            </span>
+              {all ? 'Show fewer' : `+${row.rules.length - SHOWN} more`}
+            </button>
           )}
         </div>
         {error && <p className="text-xs text-destructive">{(error as Error).message}</p>}
@@ -96,15 +153,20 @@ export function QbRuleRow({
               <Button
                 size="sm"
                 variant="ghost"
-                title="New transactions of this name get this one"
+                title="The descriptions its names share go to this one"
                 disabled={primary.isPending}
                 onClick={() => primary.mutate(row.subNameId!)}
               >
                 <Star className="size-4" /> Make primary
               </Button>
             )}
-            {!row.isMix && (
-              <Button size="sm" variant="ghost" title="Add a bank description" onClick={onAddRule}>
+            {!row.isMix && !row.leftover && (
+              <Button
+                size="sm"
+                variant="ghost"
+                title="Add a bank description"
+                onClick={() => onDescription(null)}
+              >
                 <Plus className="size-4" />
               </Button>
             )}

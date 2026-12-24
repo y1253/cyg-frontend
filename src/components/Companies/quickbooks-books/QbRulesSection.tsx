@@ -3,18 +3,23 @@ import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { SearchInput } from '@/components/ui/SearchInput';
 import { Table, TableBody, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import type { QbRule } from '@/api/quickbooksBooks';
+import type { QbDescription, QbRule } from '@/api/quickbooksBooks';
+import { usePointerDrag } from '@/lib/pointer-drag';
 import { useDebounced } from '@/hooks/common/useDebounced';
 import { useQbOptions } from '@/hooks/quickbooks-books/useQbOptions';
 import { useQbRules } from '@/hooks/quickbooks-books/useQbRules';
 import { useQbStatus } from '@/hooks/quickbooks-books/useQbStatus';
-import { QbAddRuleDialog } from './QbAddRuleDialog';
+import { QbDescriptionDialog } from './QbDescriptionDialog';
+import { QbMergeDialog } from './QbMergeDialog';
+import { QbMergeResultNote } from './QbMergeResultNote';
 import { QbNameDialog } from './QbNameDialog';
 import { QbRuleRow } from './QbRuleRow';
+import { qbMergeRefusal } from './qb-merge';
 
 /**
  * step9 (2026-12-24): the company's own QuickBooks rules, flat like QuickBooks' list of names —
- * "Ritas-Food" and "Ritas-Office Expense", the primary marked.
+ * "Ritas-Food" and "Ritas-Office Expense", the primary marked. step12: every name of QuickBooks,
+ * and one dragged onto another merges them there.
  */
 export function QbRulesSection({ companyId, canEdit }: { companyId: number; canEdit: boolean }) {
   const [search, setSearch] = useState('');
@@ -22,15 +27,30 @@ export function QbRulesSection({ companyId, canEdit }: { companyId: number; canE
   const status = useQbStatus(companyId).data;
   const rules = useQbRules(companyId, q);
   const options = useQbOptions(companyId, canEdit);
-  const [open, setOpen] = useState<{ what: 'edit' | 'rule'; row: QbRule } | null>(null);
+  const [editing, setEditing] = useState<QbRule | null>(null);
+  /** `rule` null = a new description. */
+  const [describing, setDescribing] = useState<{ row: QbRule; rule: QbDescription | null } | null>(
+    null,
+  );
+  const [merging, setMerging] = useState<{ from: QbRule; into: QbRule } | null>(null);
   const rows = rules.data?.pages.flatMap((p) => p.rows) ?? [];
   const total = rules.data?.pages[0]?.total ?? 0;
   const editable = canEdit && !!options.data;
+  const byKey = (key: string) => rows.find((r) => r.key === key);
+  const { drag, start, refusal, ghost } = usePointerDrag<QbRule>({
+    refuse: (from, key) => {
+      const into = byKey(key);
+      return into ? qbMergeRefusal(from, into) : 'Drop it on a name of this list';
+    },
+    onDrop: (from, key) => setMerging({ from, into: byKey(key)! }),
+  });
   return (
     <div className="flex flex-col gap-3">
       <p className="text-sm text-muted-foreground">
-        The names in this company&rsquo;s QuickBooks and the bank descriptions that give them. A
-        business with several categories has one name for each; new transactions get the primary one.
+        Every name in this company&rsquo;s QuickBooks, and the bank descriptions that give it: a
+        transaction with that description always gets that name. The primary only decides for a
+        description that several names of one business share.
+        {editable && ' Drag a name onto another by its handle to merge them in QuickBooks.'}
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <div className="w-full max-w-sm">
@@ -48,6 +68,8 @@ export function QbRulesSection({ companyId, canEdit }: { companyId: number; canE
           </span>
         )}
       </div>
+      <QbMergeResultNote result={status?.merge ?? null} />
+      {ghost}
       {options.isError && (
         <p className="text-sm text-destructive">
           QuickBooks could not be read, so nothing can be edited now:{' '}
@@ -65,6 +87,7 @@ export function QbRulesSection({ companyId, canEdit }: { companyId: number; canE
           <Table>
             <TableHeader>
               <TableRow>
+                {editable && <TableHead className="w-8" />}
                 <TableHead>Name in QuickBooks</TableHead>
                 <TableHead>Category</TableHead>
                 <TableHead>Bank descriptions</TableHead>
@@ -78,8 +101,10 @@ export function QbRulesSection({ companyId, canEdit }: { companyId: number; canE
                   companyId={companyId}
                   row={r}
                   canEdit={editable}
-                  onEdit={() => setOpen({ what: 'edit', row: r })}
-                  onAddRule={() => setOpen({ what: 'rule', row: r })}
+                  over={drag?.over === r.key ? (refusal ? 'refused' : 'drop') : null}
+                  onDragStart={start(r, r.name)}
+                  onEdit={() => setEditing(r)}
+                  onDescription={(rule) => setDescribing({ row: r, rule })}
                 />
               ))}
             </TableBody>
@@ -96,17 +121,25 @@ export function QbRulesSection({ companyId, canEdit }: { companyId: number; canE
           Load more
         </Button>
       )}
-      {open?.what === 'edit' && options.data && (
+      {editing && options.data && (
         <QbNameDialog
           companyId={companyId}
-          row={open.row}
+          row={editing}
           options={options.data}
           depositsHeld={status?.depositsHeld ?? true}
-          onClose={() => setOpen(null)}
+          onClose={() => setEditing(null)}
         />
       )}
-      {open?.what === 'rule' && (
-        <QbAddRuleDialog companyId={companyId} row={open.row} onClose={() => setOpen(null)} />
+      {describing && (
+        <QbDescriptionDialog
+          companyId={companyId}
+          row={describing.row}
+          rule={describing.rule}
+          onClose={() => setDescribing(null)}
+        />
+      )}
+      {merging && (
+        <QbMergeDialog companyId={companyId} {...merging} onClose={() => setMerging(null)} />
       )}
     </div>
   );

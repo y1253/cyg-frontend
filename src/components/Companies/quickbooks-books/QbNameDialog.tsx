@@ -33,7 +33,7 @@ export function QbNameDialog({
   const [name, setName] = useState(row.name);
   const [category, setCategory] = useState(row.category || null);
   // The old name of a split one has no category of its own.
-  const hasCategory = !row.isMix && !(row.subNameId === null && row.category === null && row.count > 0);
+  const hasCategory = !row.isMix && !row.leftover;
   const nameChanged = !!name.trim() && name.trim() !== row.name;
   const categoryChanged = hasCategory && !!category && category !== row.category;
   return (
