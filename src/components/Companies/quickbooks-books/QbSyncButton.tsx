@@ -18,15 +18,17 @@ export function QbSyncButton({
     ? `${status.job.label}… ${status.job.done} of ${status.job.total}`
     : run?.running
       ? run.note
-      : sync.isError
-        ? (sync.error as Error).message
-        : run?.error
-          ? run.error
-          : run?.sync
-            ? `${run.sync.created} new, ${run.sync.updated} changed, ${run.sync.removed} removed`
-            : status?.lastPulledAt
-              ? `Read ${new Date(status.lastPulledAt).toLocaleString()}`
-              : '';
+      : status?.checking
+        ? 'Checking QuickBooks…'
+        : sync.isError
+          ? (sync.error as Error).message
+          : run?.error
+            ? run.error
+            : run?.sync
+              ? `${run.sync.created} new, ${run.sync.updated} changed, ${run.sync.removed} removed`
+              : status?.lastPulledAt
+                ? `Read ${new Date(status.lastPulledAt).toLocaleString()}`
+                : '';
   const failed = !running && (sync.isError || !!run?.error);
   return (
     <div className="flex flex-wrap items-center gap-2">

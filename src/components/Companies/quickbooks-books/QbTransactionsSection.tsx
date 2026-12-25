@@ -79,6 +79,9 @@ export function QbTransactionsSection({
           </Button>
         )}
         {txns.isFetching && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
+        {!canEdit && status?.checking && (
+          <span className="text-xs text-muted-foreground">Checking QuickBooks…</span>
+        )}
         {canEdit && (
           <div className="ml-auto flex flex-wrap items-center gap-2">
             <Button

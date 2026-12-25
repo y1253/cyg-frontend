@@ -34,6 +34,8 @@ export interface QbBooksStatus {
   /** YYYY-MM-DD — the first day brought in. */
   since: string | null;
   lastPulledAt: string | null;
+  /** QuickBooks is being read in the background: someone opened the data, or it told us of a change. */
+  checking: boolean;
   transactions: number;
   failed: number;
   /** Changes to deposits already in QuickBooks are switched off on the server. */
@@ -246,7 +248,7 @@ export const fetchQbTransactions = (
   offset: number,
   { q, filter, under, ...view }: QbTransactionView,
 ) =>
-  http<{ rows: QbTransaction[]; nextOffset: number | null }>({
+  http<{ rows: QbTransaction[]; nextOffset: number | null; checking: boolean }>({
     url: `${base(companyId)}/transactions`,
     params: {
       offset,
@@ -295,7 +297,7 @@ export const retryQbTransaction = (companyId: number, id: number) =>
   });
 
 export const fetchQbRules = (companyId: number, offset: number, { q, ...view }: QbRuleView) =>
-  http<{ rows: QbRule[]; total: number; nextOffset: number | null }>({
+  http<{ rows: QbRule[]; total: number; nextOffset: number | null; checking: boolean }>({
     url: `${base(companyId)}/rules`,
     params: { offset, ...(q ? { q } : {}), ...view },
     errorMessage: 'Failed to load the rules',

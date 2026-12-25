@@ -74,6 +74,9 @@ export function QbRulesSection({ companyId, canEdit }: { companyId: number; canE
         </div>
         <span className="text-xs text-muted-foreground">{total} names</span>
         {rules.isFetching && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
+        {status?.checking && !status.job && (
+          <span className="ml-auto text-xs text-muted-foreground">Checking QuickBooks…</span>
+        )}
         {status?.job && (
           <span className="ml-auto text-xs text-muted-foreground">
             {status.job.label}… {status.job.done} of {status.job.total}
