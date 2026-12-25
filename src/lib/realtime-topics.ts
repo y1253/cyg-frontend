@@ -159,7 +159,15 @@ export function keysFor(event: RealtimeEvent): unknown[][] {
     // step11.md (2026-11-25): the popup draws the payload (useRealtime → qbo-import-bus); a
     // finished import may have switched the push on, and changed the customer's rules.
     case 'qbo-import':
-      return perCompany('quickbooks', 'customer-rules', 'quickbooks-books');
+      // 2026-12-25: QuickBooks changed and is being read; `useQbStatus` follows it to the end.
+      if ((event.payload as { checking?: unknown } | undefined)?.checking === true)
+        return id === undefined ? [] : [['quickbooks-books', id, 'status']];
+      return perCompany(
+        'quickbooks',
+        'customer-rules',
+        'quickbooks-books',
+        'quickbooks-books-options',
+      );
 
     // 2026-12-13: sent only to the staff on a request — their Building together list.
     case 'feature-requests':
@@ -212,6 +220,8 @@ export const RESET_KEYS: unknown[][] = [
   ['internal-unread-count'],
   ['internal-calls'],
   ['internal-call-counts'],
+  ['quickbooks-books'],
+  ['quickbooks-books-options'],
 ];
 
 /** Topics whose only job is to hand the softphone a call event. */

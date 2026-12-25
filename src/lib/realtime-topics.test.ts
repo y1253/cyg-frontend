@@ -94,12 +94,25 @@ describe('keysFor', () => {
   });
 });
 
+describe('a change in QuickBooks', () => {
+  it('only shows the check while it is being read', () => {
+    const event = { ...ev('qbo-import', 5), payload: { checking: true } };
+    expect(keysFor(event)).toEqual([['quickbooks-books', 5, 'status']]);
+  });
+  it('refreshes the books and their pickers when it is in', () => {
+    const keys = flat(keysFor(ev('qbo-import', 5)));
+    expect(keys).toContain('quickbooks-books:5');
+    expect(keys).toContain('quickbooks-books-options:5');
+  });
+});
+
 describe('RESET_KEYS', () => {
   it('covers the surfaces a missed batch could have changed', () => {
     const keys = flat(RESET_KEYS);
     expect(keys).toContain('inbox-summary');
     expect(keys).toContain('internal-messages');
     expect(keys).toContain('phone-timeline');
+    expect(keys).toContain('quickbooks-books');
   });
 
   it('is prefix-only, so it matches every company', () => {
