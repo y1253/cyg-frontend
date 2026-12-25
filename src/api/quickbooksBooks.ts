@@ -1,4 +1,5 @@
 import { http } from './client';
+import type { CategoryType } from './customerNames';
 
 /**
  * step9 (2026-12-24): a company's own QuickBooks books, kept by the internal API
@@ -72,6 +73,10 @@ export interface QbTransaction {
   id: number;
   date: string | null;
   name: string | null;
+  /** Vendor | Customer | Employee */
+  nameType: string | null;
+  /** Active in QuickBooks. */
+  nameActive: boolean;
   description: string;
   bankDescription: string | null;
   category: string;
@@ -129,6 +134,8 @@ export interface QbRule {
   /** null = it shares its name with no other. */
   primary: boolean | null;
   type: string | null;
+  /** Active in QuickBooks. */
+  active: boolean;
   /** What is in QuickBooks under it. */
   count: number;
   /** Bank rows filed under it that are not in QuickBooks (yet). */
@@ -149,6 +156,28 @@ export interface QbDescription {
 
 /** One row of the Rules tab. */
 export type QbNameRef = Pick<QbRule, 'nameId' | 'subNameId'>;
+
+/** `type` none = no name; `active` = in QuickBooks. Absent = all. */
+export interface QbNameFilter {
+  type?: 'Customer' | 'Vendor' | 'Employee' | 'none';
+  active?: 'yes' | 'no';
+}
+export interface QbSort<T extends string> {
+  sort: T;
+  dir: 'asc' | 'desc';
+}
+export type QbTransactionSort = 'date' | 'name' | 'category' | 'amount' | 'account';
+export type QbRuleSort = 'name' | 'category' | 'count';
+
+export interface QbTransactionView extends QbNameFilter, Partial<QbSort<QbTransactionSort>> {
+  q?: string;
+  filter?: 'failed';
+  /** Only what is under one row of the Rules tab. */
+  under?: QbNameRef;
+}
+export interface QbRuleView extends QbNameFilter, Partial<QbSort<QbRuleSort>> {
+  q?: string;
+}
 
 export interface QbBankAccount {
   id: number;
@@ -215,10 +244,7 @@ export const fetchQbOptions = (companyId: number) =>
 export const fetchQbTransactions = (
   companyId: number,
   offset: number,
-  q: string,
-  filter: 'failed' | null,
-  /** Only what is under one row of the Rules tab. */
-  under?: QbNameRef,
+  { q, filter, under, ...view }: QbTransactionView,
 ) =>
   http<{ rows: QbTransaction[]; nextOffset: number | null }>({
     url: `${base(companyId)}/transactions`,
@@ -226,10 +252,19 @@ export const fetchQbTransactions = (
       offset,
       ...(q ? { q } : {}),
       ...(filter ? { filter } : {}),
+      ...view,
       ...(under ? { nameId: under.nameId } : {}),
       ...(under?.subNameId ? { subNameId: under.subNameId } : {}),
     },
     errorMessage: 'Failed to load the transactions',
+  });
+
+export const createQbCategory = (companyId: number, data: { name: string; type: CategoryType }) =>
+  http<{ name: string; type: string; existing: boolean }>({
+    method: 'POST',
+    url: `${base(companyId)}/categories`,
+    data,
+    errorMessage: 'QuickBooks did not take the category',
   });
 
 export const editQbTransaction = (companyId: number, id: number, data: QbTransactionEdit) =>
@@ -259,10 +294,10 @@ export const retryQbTransaction = (companyId: number, id: number) =>
     errorMessage: 'It could not be sent again',
   });
 
-export const fetchQbRules = (companyId: number, q: string, offset: number) =>
+export const fetchQbRules = (companyId: number, offset: number, { q, ...view }: QbRuleView) =>
   http<{ rows: QbRule[]; total: number; nextOffset: number | null }>({
     url: `${base(companyId)}/rules`,
-    params: { offset, ...(q ? { q } : {}) },
+    params: { offset, ...(q ? { q } : {}), ...view },
     errorMessage: 'Failed to load the rules',
   });
 

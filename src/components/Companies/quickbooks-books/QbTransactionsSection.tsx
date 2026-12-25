@@ -1,13 +1,22 @@
 import { useState } from 'react';
-import { AlertTriangle, Loader2 } from 'lucide-react';
+import { AlertTriangle, Loader2, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { SearchInput } from '@/components/ui/SearchInput';
 import { Table, TableBody, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import type { QbTransaction } from '@/api/quickbooksBooks';
+import type {
+  QbNameFilter,
+  QbSort,
+  QbTransaction,
+  QbTransactionSort,
+} from '@/api/quickbooksBooks';
+import { NewCategoryDialog } from '@/components/Companies/NewCategoryDialog';
 import { useDebounced } from '@/hooks/common/useDebounced';
+import { useCreateQbCategory } from '@/hooks/quickbooks-books/useCreateQbCategory';
 import { useQbOptions } from '@/hooks/quickbooks-books/useQbOptions';
 import { useQbStatus } from '@/hooks/quickbooks-books/useQbStatus';
 import { useQbTransactions } from '@/hooks/quickbooks-books/useQbTransactions';
+import { QbNameFilters } from './QbNameFilters';
+import { QbSortHead } from './QbSortHead';
 import { QbSplitDialog } from './QbSplitDialog';
 import { QbSyncButton } from './QbSyncButton';
 import { QbTransactionDialog } from './QbTransactionDialog';
@@ -26,9 +35,18 @@ export function QbTransactionsSection({
 }) {
   const [search, setSearch] = useState('');
   const [failedOnly, setFailedOnly] = useState(false);
+  const [names, setNames] = useState<QbNameFilter>({});
+  const [sort, setSort] = useState<QbSort<QbTransactionSort>>({ sort: 'date', dir: 'desc' });
+  const [adding, setAdding] = useState(false);
   const q = useDebounced(search.trim(), 300);
   const status = useQbStatus(companyId).data;
-  const txns = useQbTransactions(companyId, q, failedOnly ? 'failed' : null);
+  const txns = useQbTransactions(companyId, {
+    ...(q ? { q } : {}),
+    ...(failedOnly ? { filter: 'failed' as const } : {}),
+    ...names,
+    ...sort,
+  });
+  const createCategory = useCreateQbCategory(companyId);
   const options = useQbOptions(companyId, canEdit);
   const [open, setOpen] = useState<{ what: 'edit' | 'split'; row: QbTransaction } | null>(null);
   const rows = txns.data?.pages.flatMap((p) => p.rows) ?? [];
@@ -62,11 +80,20 @@ export function QbTransactionsSection({
         )}
         {txns.isFetching && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
         {canEdit && (
-          <div className="ml-auto">
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!editable}
+              onClick={() => setAdding(true)}
+            >
+              <Plus className="size-4" /> New category
+            </Button>
             <QbSyncButton companyId={companyId} status={status} />
           </div>
         )}
       </div>
+      <QbNameFilters noName value={names} onChange={setNames} />
       {options.isError && (
         <p className="text-sm text-destructive">
           QuickBooks could not be read, so nothing can be edited now:{' '}
@@ -79,23 +106,35 @@ export function QbTransactionsSection({
         <p className="text-sm text-destructive">{(txns.error as Error).message}</p>
       ) : !rows.length ? (
         <p className="text-sm text-muted-foreground">
-          {q || failedOnly ? 'Nothing matches.' : 'QuickBooks has no transactions since that date.'}
+          {q || failedOnly || names.type || names.active ? 'Nothing matches.' : 'QuickBooks has no transactions since that date.'}
         </p>
       ) : (
         <div className="overflow-x-auto rounded-md border">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Date</TableHead>
-                <TableHead>Name</TableHead>
+                <QbSortHead by="date" label="Date" first="desc" value={sort} onChange={setSort} />
+                <QbSortHead by="name" label="Name" value={sort} onChange={setSort} />
                 <TableHead>Description</TableHead>
-                <TableHead>Category</TableHead>
+                <QbSortHead by="category" label="Category" value={sort} onChange={setSort} />
                 {columns.className && <TableHead>Class</TableHead>}
                 {columns.locationName && <TableHead>Location</TableHead>}
                 {columns.customerName && <TableHead>Customer</TableHead>}
                 {columns.taxCode && <TableHead>Tax code</TableHead>}
-                <TableHead className="text-right">Amount</TableHead>
-                <TableHead className="hidden md:table-cell">Account</TableHead>
+                <QbSortHead
+                  by="amount"
+                  label="Amount"
+                  className="text-right"
+                  value={sort}
+                  onChange={setSort}
+                />
+                <QbSortHead
+                  by="account"
+                  label="Account"
+                  className="hidden md:table-cell"
+                  value={sort}
+                  onChange={setSort}
+                />
                 <TableHead>QuickBooks</TableHead>
                 {editable && <TableHead className="w-10" />}
               </TableRow>
@@ -126,6 +165,12 @@ export function QbTransactionsSection({
           {txns.isFetchingNextPage && <Loader2 className="size-4 animate-spin" />} Load more
         </Button>
       )}
+      <NewCategoryDialog
+        create={createCategory}
+        open={adding}
+        onOpenChange={setAdding}
+        onCreated={() => undefined}
+      />
       {open?.what === 'edit' && options.data && (
         <QbTransactionDialog
           companyId={companyId}

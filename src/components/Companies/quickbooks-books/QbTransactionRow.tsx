@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { TableCell, TableRow } from '@/components/ui/table';
 import type { QbTransaction } from '@/api/quickbooksBooks';
 import { cn } from '@/lib/utils';
+import { QbNameTags } from './QbNameTags';
 import { QbStatusCell } from './QbStatusCell';
 
 /** Which optional columns the list shows — only those QuickBooks uses. */
@@ -60,7 +61,13 @@ export function QbTransactionRow({
           </div>
         </TableCell>
         <TableCell className="max-w-52 whitespace-normal">
-          {row.name ?? <span className="text-muted-foreground italic">No name</span>}
+          {row.name ? (
+            <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              {row.name} <QbNameTags type={row.nameType} active={row.nameActive} />
+            </span>
+          ) : (
+            <span className="text-muted-foreground italic">No name</span>
+          )}
         </TableCell>
         <TableCell className="max-w-72 whitespace-normal">
           {row.description}

@@ -3,7 +3,13 @@ import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { SearchInput } from '@/components/ui/SearchInput';
 import { Table, TableBody, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import type { QbDescription, QbRule } from '@/api/quickbooksBooks';
+import type {
+  QbDescription,
+  QbNameFilter,
+  QbRule,
+  QbRuleSort,
+  QbSort,
+} from '@/api/quickbooksBooks';
 import { usePointerDrag } from '@/lib/pointer-drag';
 import { useDebounced } from '@/hooks/common/useDebounced';
 import { useQbOptions } from '@/hooks/quickbooks-books/useQbOptions';
@@ -12,9 +18,11 @@ import { useQbStatus } from '@/hooks/quickbooks-books/useQbStatus';
 import { QbDescriptionDialog } from './QbDescriptionDialog';
 import { QbMergeDialog } from './QbMergeDialog';
 import { QbMergeResultNote } from './QbMergeResultNote';
+import { QbNameFilters } from './QbNameFilters';
 import { QbNameTransactionsDialog } from './QbNameTransactionsDialog';
 import { QbNameDialog } from './QbNameDialog';
 import { QbRuleRow } from './QbRuleRow';
+import { QbSortButton, QbSortHead } from './QbSortHead';
 import { qbMergeRefusal } from './qb-merge';
 
 /**
@@ -26,7 +34,9 @@ export function QbRulesSection({ companyId, canEdit }: { companyId: number; canE
   const [search, setSearch] = useState('');
   const q = useDebounced(search.trim(), 300);
   const status = useQbStatus(companyId).data;
-  const rules = useQbRules(companyId, q);
+  const [names, setNames] = useState<QbNameFilter>({ active: 'yes' });
+  const [sort, setSort] = useState<QbSort<QbRuleSort>>({ sort: 'name', dir: 'asc' });
+  const rules = useQbRules(companyId, { ...(q ? { q } : {}), ...names, ...sort });
   const options = useQbOptions(companyId, canEdit);
   const [editing, setEditing] = useState<QbRule | null>(null);
   const [showing, setShowing] = useState<QbRule | null>(null);
@@ -70,6 +80,7 @@ export function QbRulesSection({ companyId, canEdit }: { companyId: number; canE
           </span>
         )}
       </div>
+      <QbNameFilters value={names} onChange={setNames} />
       <QbMergeResultNote result={status?.merge ?? null} />
       {ghost}
       {options.isError && (
@@ -83,15 +94,31 @@ export function QbRulesSection({ companyId, canEdit }: { companyId: number; canE
       ) : rules.isError ? (
         <p className="text-sm text-destructive">{(rules.error as Error).message}</p>
       ) : !rows.length ? (
-        <p className="text-sm text-muted-foreground">{q ? 'Nothing matches.' : 'No names yet.'}</p>
+        <p className="text-sm text-muted-foreground">{q || names.type || names.active ? 'Nothing matches.' : 'No names yet.'}</p>
       ) : (
         <div className="overflow-x-auto rounded-md border">
           <Table>
             <TableHeader>
               <TableRow>
                 {editable && <TableHead className="w-8" />}
-                <TableHead>Name in QuickBooks</TableHead>
-                <TableHead>Category</TableHead>
+                <TableHead>
+                  <div className="flex gap-4">
+                    <QbSortButton
+                      by="name"
+                      label="Name in QuickBooks"
+                      value={sort}
+                      onChange={setSort}
+                    />
+                    <QbSortButton
+                      by="count"
+                      label="Transactions"
+                      first="desc"
+                      value={sort}
+                      onChange={setSort}
+                    />
+                  </div>
+                </TableHead>
+                <QbSortHead by="category" label="Category" value={sort} onChange={setSort} />
                 <TableHead>Bank descriptions</TableHead>
                 {editable && <TableHead />}
               </TableRow>

@@ -1,18 +1,15 @@
-import { useInfiniteQuery } from '@tanstack/react-query';
-import { fetchQbTransactions, type QbNameRef } from '@/api/quickbooksBooks';
+import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
+import { fetchQbTransactions, type QbTransactionView } from '@/api/quickbooksBooks';
 import { qbKey } from './keys';
 
-export function useQbTransactions(
-  companyId: number,
-  q: string,
-  filter: 'failed' | null,
-  under?: QbNameRef,
-) {
+export function useQbTransactions(companyId: number, view: QbTransactionView) {
   return useInfiniteQuery({
-    queryKey: [...qbKey(companyId), 'transactions', q, filter, under?.nameId, under?.subNameId],
-    queryFn: ({ pageParam }) => fetchQbTransactions(companyId, pageParam, q, filter, under),
+    queryKey: [...qbKey(companyId), 'transactions', view],
+    queryFn: ({ pageParam }) => fetchQbTransactions(companyId, pageParam, view),
     initialPageParam: 0,
     getNextPageParam: (last) => last.nextOffset ?? undefined,
     enabled: !!companyId,
+    // Another filter or order: the old rows stay until the new ones are here.
+    placeholderData: keepPreviousData,
   });
 }

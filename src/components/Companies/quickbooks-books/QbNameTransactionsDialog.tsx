@@ -24,7 +24,9 @@ export function QbNameTransactionsDialog({
   row: QbRule;
   onClose: () => void;
 }) {
-  const txns = useQbTransactions(companyId, '', null, row);
+  const txns = useQbTransactions(companyId, {
+    under: { nameId: row.nameId, subNameId: row.subNameId },
+  });
   const rows = txns.data?.pages.flatMap((p) => p.rows) ?? [];
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>

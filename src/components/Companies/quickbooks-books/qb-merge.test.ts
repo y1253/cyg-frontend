@@ -7,6 +7,7 @@ const row = (key: string, over = {}) => ({
   type: 'Vendor',
   isMix: false,
   leftover: false,
+  active: true,
   ...over,
 });
 
@@ -16,6 +17,10 @@ describe('qbMergeRefusal', () => {
     expect(qbMergeRefusal(row('a', { leftover: true }), row('b'))).toBeNull();
     expect(qbMergeRefusal(row('a', { isMix: true }), row('b', { isMix: true }))).toBeNull();
     expect(qbMergeRefusal(row('a'), row('b', { leftover: true }))).toBeNull();
+  });
+  it('takes transactions out of an inactive name, never into one', () => {
+    expect(qbMergeRefusal(row('a', { active: false }), row('b'))).toBeNull();
+    expect(qbMergeRefusal(row('a'), row('b', { active: false }))).toContain('inactive');
   });
   it('refuses itself, another type, its own old name and a mix', () => {
     expect(qbMergeRefusal(row('a'), row('a'))).toBeTruthy();

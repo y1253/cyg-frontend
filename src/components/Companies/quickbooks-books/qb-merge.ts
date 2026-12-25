@@ -6,11 +6,12 @@ export const QB_TYPE: Record<string, { label: string; one: string; style: string
   Employee: { label: 'Employee', one: 'an employee', style: 'bg-violet-50 text-violet-800 ring-violet-200' },
 };
 
-type End = Pick<QbRule, 'key' | 'nameId' | 'type' | 'isMix' | 'leftover'>;
+type End = Pick<QbRule, 'key' | 'nameId' | 'type' | 'isMix' | 'leftover' | 'active'>;
 
 /** What can be said at once while dragging; the server checks everything again. */
 export function qbMergeRefusal(from: End, into: End): string | null {
   if (from.key === into.key) return 'Drop it on another name';
+  if (!into.active) return 'That name is inactive in QuickBooks';
   if (from.type !== into.type) {
     const one = (t: string | null) => QB_TYPE[t ?? '']?.one ?? 'another type';
     return `This is ${one(from.type)}, that is ${one(into.type)} — QuickBooks cannot merge them`;

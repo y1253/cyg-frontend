@@ -68,6 +68,7 @@ export function QbSplitDialog({
             <div key={p.key} className="flex items-center gap-2">
               <div className="min-w-0 flex-1">
                 <QbCategorySelect
+                companyId={companyId}
                   categories={options.categories}
                   value={p.category}
                   onChange={(category) => set(p.key, { category })}

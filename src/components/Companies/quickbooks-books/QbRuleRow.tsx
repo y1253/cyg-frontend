@@ -7,7 +7,7 @@ import type { QbDescription, QbRule } from '@/api/quickbooksBooks';
 import { useRemoveQbRule } from '@/hooks/quickbooks-books/useRemoveQbRule';
 import { useSetQbPrimary } from '@/hooks/quickbooks-books/useSetQbPrimary';
 import { cn } from '@/lib/utils';
-import { QB_TYPE } from './qb-merge';
+import { QbNameTags } from './QbNameTags';
 
 const SHOWN = 4;
 
@@ -38,7 +38,8 @@ export function QbRuleRow({
   const remove = useRemoveQbRule(companyId);
   const [all, setAll] = useState(false);
   const error = primary.error ?? remove.error;
-  const type = QB_TYPE[row.type ?? ''];
+  // An inactive name is only changed in QuickBooks (user's rule).
+  const editable = canEdit && row.active;
   return (
     <TableRow
       data-drop-key={canEdit ? row.key : undefined}
@@ -61,16 +62,7 @@ export function QbRuleRow({
       <TableCell className="whitespace-normal">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-medium">{row.name}</span>
-          {type && (
-            <span
-              className={cn(
-                'rounded px-1.5 py-px text-xs font-medium ring-1 ring-inset',
-                type.style,
-              )}
-            >
-              {type.label}
-            </span>
-          )}
+          <QbNameTags type={row.type} active={row.active} />
           {row.primary && (
             <Badge
               className="bg-[#2CA01C] text-white hover:bg-[#2CA01C]"
@@ -164,7 +156,7 @@ export function QbRuleRow({
       {canEdit && (
         <TableCell>
           <div className="flex justify-end">
-            {row.primary === false && row.subNameId && (
+            {editable && row.primary === false && row.subNameId && (
               <Button
                 size="sm"
                 variant="ghost"
@@ -175,7 +167,7 @@ export function QbRuleRow({
                 <Star className="size-4" /> Make primary
               </Button>
             )}
-            {!row.isMix && !row.leftover && (
+            {editable && !row.isMix && !row.leftover && (
               <Button
                 size="sm"
                 variant="ghost"
@@ -185,9 +177,11 @@ export function QbRuleRow({
                 <Plus className="size-4" />
               </Button>
             )}
-            <Button size="sm" variant="ghost" title="Edit" onClick={onEdit}>
-              <Pencil className="size-4" />
-            </Button>
+            {editable && (
+              <Button size="sm" variant="ghost" title="Edit" onClick={onEdit}>
+                <Pencil className="size-4" />
+              </Button>
+            )}
           </div>
         </TableCell>
       )}

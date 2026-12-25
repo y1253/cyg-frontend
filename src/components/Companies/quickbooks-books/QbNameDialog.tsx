@@ -75,6 +75,7 @@ export function QbNameDialog({
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="qb-rule-category">Category</Label>
               <QbCategorySelect
+                companyId={companyId}
                 id="qb-rule-category"
                 categories={options.categories}
                 value={category}

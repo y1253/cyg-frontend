@@ -24,6 +24,7 @@ import { useEditNames } from '@/hooks/customer-rules/useEditNames';
 import { canAddOption, QBO_KIND_LABELS } from "@/lib/custom-columns";
 import { NONE, PARENT, pickValue } from "@/lib/name-picks";
 import { useAddColumnOption } from '@/hooks/customer-rules/useAddColumnOption';
+import { useCreateCategory } from '@/hooks/customer-rules/useCreateCategory';
 import { ColumnCell } from "./ColumnCell";
 import { NewCategoryDialog } from "./NewCategoryDialog";
 import { SplitRuleDialog } from "./split-rules/SplitRuleDialog";
@@ -101,6 +102,7 @@ export function NameEditor({
   const label = sub ? sub.name : name!.name;
   const [removing, setRemoving] = useState(false);
   const [addingCategory, setAddingCategory] = useState(false);
+  const createCategory = useCreateCategory(companyId);
   const [newSplit, setNewSplit] = useState<SplitTarget | null>(null);
   const addOption = useAddColumnOption(companyId);
 
@@ -702,7 +704,7 @@ export function NameEditor({
       )}
 
       <NewCategoryDialog
-        companyId={companyId}
+        create={createCategory}
         open={addingCategory}
         onOpenChange={setAddingCategory}
         onCreated={applyCategory}

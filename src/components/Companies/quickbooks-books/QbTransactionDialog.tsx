@@ -101,6 +101,7 @@ export function QbTransactionDialog({
               </p>
             ) : (
               <QbCategorySelect
+                companyId={companyId}
                 id="qb-category"
                 categories={options.categories}
                 value={category}
