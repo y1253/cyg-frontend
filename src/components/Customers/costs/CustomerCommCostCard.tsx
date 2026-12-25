@@ -19,8 +19,16 @@ const KIND_LABEL: Record<CommKind, string> = { SMS: 'Text', WHATSAPP: 'WhatsApp'
 const duration = (sec: number) => (sec >= 60 ? `${Math.floor(sec / 60)}m ${sec % 60}s` : `${sec}s`);
 
 /** Customer detail page (step12d): what this customer's texts, WhatsApps and calls cost. */
-export function CustomerCommCostCard({ customerId }: { customerId: number }) {
-  const [period, setPeriod] = useState<CostPeriod>('month');
+export function CustomerCommCostCard({
+  customerId,
+  period: shared,
+}: {
+  customerId: number;
+  /** The customer page's period (2026-12-25); given = this card has no picker of its own. */
+  period?: CostPeriod;
+}) {
+  const [own, setPeriod] = useState<CostPeriod>('month');
+  const period = shared ?? own;
   const { data, isLoading, isError, error } = useCustomerCommCost(customerId, rangeOf(period));
   const t = data?.total;
   const any = !!t && t.smsOut + t.smsIn + t.whatsappOut + t.whatsappIn + t.calls > 0;
@@ -36,7 +44,7 @@ export function CustomerCommCostCard({ customerId }: { customerId: number }) {
           <p className="text-muted-foreground text-xs">What this customer's texts, WhatsApps and calls cost us.</p>
         </div>
         <div className="flex items-center gap-3">
-          <CostPeriodSelect value={period} onChange={setPeriod} triggerClassName="h-8 w-36 text-xs" />
+          {!shared && <CostPeriodSelect value={period} onChange={setPeriod} triggerClassName="h-8 w-36 text-xs" />}
           {t && (
             <div className="text-right">
               <p className="text-lg leading-tight font-semibold tabular-nums">{usd(t.costUsd)}</p>

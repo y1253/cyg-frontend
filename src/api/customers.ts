@@ -1,4 +1,6 @@
 import { http, httpBlob, isHttpError } from './client';
+import type { CostRange } from './aiCosts';
+import type { CostTotals } from './costs';
 
 const API = '/api';
 
@@ -117,6 +119,78 @@ async function getJson<T>(token: string, url: string, what: string): Promise<T> 
 
 export const fetchCustomers = (token: string) =>
   getJson<CustomerSummary[]>(token, `${API}/customers`, 'customers');
+
+/** 2026-12-25: one row of the server-paged list — plus the all-time cost (AI, texts, WhatsApp, calls). */
+export interface CustomerListItem extends CustomerSummary {
+  totalCostUsd: number;
+}
+
+export type CustomerSort = 'newest' | 'oldest' | 'active';
+
+export interface CustomersPage {
+  items: CustomerListItem[];
+  /** null = the last page. */
+  nextOffset: number | null;
+  /** The stat cards — only on the first page. */
+  stats: { total: number; thisMonth: number; statements: number; transactions: number } | null;
+}
+
+/** One page of the Customers list, searched and sorted on the server. */
+export const fetchCustomersPage = (
+  token: string,
+  p: { offset: number; q: string; sort: CustomerSort; limit?: number },
+) => {
+  const qs = new URLSearchParams({ offset: String(p.offset), limit: String(p.limit ?? 30), sort: p.sort });
+  if (p.q.trim()) qs.set('q', p.q.trim());
+  return getJson<CustomersPage>(token, `${API}/customers/page?${qs}`, 'customers');
+};
+
+/** One OpenAI request made for a customer (`AiUsage`). */
+export interface CustomerAiCall {
+  id: number;
+  createdAt: string;
+  feature: string;
+  model: string;
+  bookId: number | null;
+  inputTokens: number;
+  cachedInputTokens: number;
+  outputTokens: number;
+  audioInputTokens: number;
+  audioOutputTokens: number;
+  audioSeconds: number;
+  durationMs: number;
+  /** null = the model had no price yet. */
+  costUsd: number | null;
+}
+
+export interface CustomerAiCallsPage {
+  items: CustomerAiCall[];
+  nextCursor: number | null;
+}
+
+const rangeQs = (qs: URLSearchParams, r: CostRange) => {
+  if (r.from) qs.set('from', r.from);
+  if (r.to) qs.set('to', r.to);
+  return qs;
+};
+
+/** The customer's whole cost over the period (AI, texts, WhatsApp, calls). */
+export const fetchCustomerUsage = (token: string, id: number, range: CostRange) => {
+  const qs = rangeQs(new URLSearchParams(), range).toString();
+  return getJson<CostTotals>(token, `${API}/customers/${id}/usage${qs ? `?${qs}` : ''}`, 'usage');
+};
+
+/** One page of the customer's AI requests, newest first. */
+export const fetchCustomerAiCalls = (
+  token: string,
+  id: number,
+  p: { before: number | null; q: string; range: CostRange },
+) => {
+  const qs = rangeQs(new URLSearchParams({ limit: '50' }), p.range);
+  if (p.before) qs.set('before', String(p.before));
+  if (p.q.trim()) qs.set('q', p.q.trim());
+  return getJson<CustomerAiCallsPage>(token, `${API}/customers/${id}/usage/ai-calls?${qs}`, 'AI requests');
+};
 
 export const fetchCustomer = (token: string, id: number) =>
   getJson<CustomerDetail>(token, `${API}/customers/${id}`, 'customer');

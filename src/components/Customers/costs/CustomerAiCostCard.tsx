@@ -8,8 +8,16 @@ import { CostPeriodSelect } from './CostPeriodSelect';
 import { rangeOf, type CostPeriod } from './cost-period';
 
 /** Customer detail page (step12): what this customer cost in AI, by what it did and by model. */
-export function CustomerAiCostCard({ customerId }: { customerId: number }) {
-  const [period, setPeriod] = useState<CostPeriod>('month');
+export function CustomerAiCostCard({
+  customerId,
+  period: shared,
+}: {
+  customerId: number;
+  /** The customer page's period (2026-12-25); given = this card has no picker of its own. */
+  period?: CostPeriod;
+}) {
+  const [own, setPeriod] = useState<CostPeriod>('month');
+  const period = shared ?? own;
   const { data, isLoading, isError, error } = useAiCustomerCost(customerId, rangeOf(period));
 
   return (
@@ -23,7 +31,7 @@ export function CustomerAiCostCard({ customerId }: { customerId: number }) {
           <p className="text-muted-foreground text-xs">What this customer's AI use cost us in OpenAI.</p>
         </div>
         <div className="flex items-center gap-3">
-          <CostPeriodSelect value={period} onChange={setPeriod} triggerClassName="h-8 w-36 text-xs" />
+          {!shared && <CostPeriodSelect value={period} onChange={setPeriod} triggerClassName="h-8 w-36 text-xs" />}
           {data && (
             <div className="text-right">
               <p className="text-lg leading-tight font-semibold tabular-nums">{usd(data.total.costUsd)}</p>

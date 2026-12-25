@@ -1,189 +1,153 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AlertTriangle, FileText, ListOrdered, RotateCw, UserRound, Users2 } from 'lucide-react';
-import type { CustomerSummary } from '@/api/customers';
-import { Badge } from '@/components/ui/badge';
+import { AlertTriangle, FileText, ListOrdered, Loader2, RotateCw, UserRound, Users2 } from 'lucide-react';
+import type { CustomerSort } from '@/api/customers';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
 import { SearchInput } from '@/components/ui/SearchInput';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { useCustomers } from '@/hooks/customers/useCustomers';
+import { useDebounced } from '@/hooks/common/useDebounced';
+import { useInfiniteSentinel } from '@/hooks/common/useInfiniteSentinel';
+import { useCustomersPage } from '@/hooks/customers/useCustomersPage';
 import { cn } from '@/lib/utils';
-import { CustomerAvatar } from './CustomerAvatar';
-import { AUTH_LABEL, CREATED_WITH_LABEL, fmtAgo, fmtDateTime } from './customer-format';
+import { CUSTOMER_ROW_GRID, CustomerListRow } from './CustomerListRow';
+import { CustomerStat } from './CustomerStat';
 
-type Sort = 'newest' | 'oldest' | 'active';
-
-const SORT_LABELS: Record<Sort, string> = {
+const SORT_LABELS: Record<CustomerSort, string> = {
   newest: 'Newest first',
   oldest: 'Oldest first',
   active: 'Most active',
 };
 
-const SORTERS: Record<Sort, (a: CustomerSummary, b: CustomerSummary) => number> = {
-  newest: (a, b) => b.createdAt.localeCompare(a.createdAt),
-  oldest: (a, b) => a.createdAt.localeCompare(b.createdAt),
-  active: (a, b) =>
-    b.transactionCount - a.transactionCount ||
-    b.statementCount - a.statementCount ||
-    b.createdAt.localeCompare(a.createdAt),
-};
-
-/** Every customer who signed up on the public site. Click one for their statements and rows. */
+/**
+ * Every customer who signed up on the public site, 30 at a time (2026-12-25: searched,
+ * sorted and paged on the server, the next page loading as the list nears the bottom).
+ * Click one for their statements, usage and costs.
+ */
 export function CustomersList() {
   const navigate = useNavigate();
-  const { data: customers = [], isLoading, isError, error, refetch, isFetching } = useCustomers();
   const [search, setSearch] = useState('');
-  const [sort, setSort] = useState<Sort>('newest');
+  const [sort, setSort] = useState<CustomerSort>('newest');
+  const q = useDebounced(search, 300);
+  const pages = useCustomersPage(q, sort);
+  const { data, isLoading, isError, error, refetch, isFetching, isFetchingNextPage } = pages;
+  const sentinel = useInfiniteSentinel<HTMLButtonElement>(pages);
 
-  const rows = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return customers
-      .filter(c => !q || c.name.toLowerCase().includes(q) || (c.email ?? '').toLowerCase().includes(q) || (c.phone ?? '').includes(q))
-      .sort(SORTERS[sort]);
-  }, [customers, search, sort]);
-
-  const stats = useMemo(() => {
-    const monthStart = new Date();
-    monthStart.setDate(1);
-    monthStart.setHours(0, 0, 0, 0);
-    return {
-      total: customers.filter(c => !c.deletedAt).length,
-      thisMonth: customers.filter(c => new Date(c.createdAt) >= monthStart).length,
-      statements: customers.reduce((n, c) => n + c.statementCount, 0),
-      transactions: customers.reduce((n, c) => n + c.transactionCount, 0),
-    };
-  }, [customers]);
+  const rows = data?.pages.flatMap((p) => p.items) ?? [];
+  const stats = data?.pages[0]?.stats ?? null;
+  const searching = q.trim() !== '';
 
   return (
     <>
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat icon={<Users2 size={16} />} label="Customers" value={stats.total} tone="bg-indigo-50 text-indigo-700" />
-        <Stat icon={<UserRound size={16} />} label="Signed up this month" value={stats.thisMonth} tone="bg-sky-50 text-sky-700" />
-        <Stat icon={<FileText size={16} />} label="Statements uploaded" value={stats.statements} tone="bg-violet-50 text-violet-700" />
-        <Stat icon={<ListOrdered size={16} />} label="Transactions read" value={stats.transactions} tone="bg-amber-50 text-amber-700" />
+        <CustomerStat
+          icon={<Users2 size={16} />}
+          label="Customers"
+          value={stats?.total ?? null}
+          tone="bg-indigo-50 text-indigo-700"
+        />
+        <CustomerStat
+          icon={<UserRound size={16} />}
+          label="Signed up this month"
+          value={stats?.thisMonth ?? null}
+          tone="bg-sky-50 text-sky-700"
+        />
+        <CustomerStat
+          icon={<FileText size={16} />}
+          label="Statements uploaded"
+          value={stats?.statements ?? null}
+          tone="bg-violet-50 text-violet-700"
+        />
+        <CustomerStat
+          icon={<ListOrdered size={16} />}
+          label="Transactions read"
+          value={stats?.transactions ?? null}
+          tone="bg-amber-50 text-amber-700"
+        />
       </div>
 
-      {customers.length > 0 && (
-        <div className="mb-4 flex flex-col gap-2 sm:flex-row">
-          <div className="flex-1">
-            <SearchInput value={search} onChange={setSearch} placeholder="Search by name or email…" />
+      <div className="mb-4 flex flex-col gap-2 sm:flex-row">
+        <div className="relative flex-1">
+          <SearchInput value={search} onChange={setSearch} placeholder="Search by name, email or phone…" />
+          {isFetching && !isFetchingNextPage && !isLoading && (
+            <Loader2
+              size={14}
+              className="text-muted-foreground absolute top-1/2 right-9 -translate-y-1/2 animate-spin"
+            />
+          )}
+        </div>
+        <Select value={sort} onValueChange={(v) => setSort((v as CustomerSort | null) ?? 'newest')}>
+          <SelectTrigger className="w-40">
+            <SelectValue>{(v: CustomerSort) => SORT_LABELS[v]}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {(Object.keys(SORT_LABELS) as CustomerSort[]).map((value) => (
+              <SelectItem key={value} value={value}>
+                {SORT_LABELS[value]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      {isLoading ? (
+        <div className="flex flex-col gap-2.5">
+          {[0, 1, 2, 3, 4].map((i) => (
+            <div key={i} className="bg-muted h-[68px] animate-pulse rounded-xl" />
+          ))}
+        </div>
+      ) : isError ? (
+        <div className="bg-card rounded-xl border px-6 py-14 text-center">
+          <AlertTriangle className="text-destructive mx-auto mb-2" size={28} />
+          <p className="font-medium">Could not load customers</p>
+          <p className="text-muted-foreground mt-1 text-sm">{error?.message}</p>
+          <Button variant="outline" size="sm" className="mt-4" disabled={isFetching} onClick={() => void refetch()}>
+            <RotateCw className={cn(isFetching && 'animate-spin')} />
+            Try again
+          </Button>
+        </div>
+      ) : !rows.length ? (
+        <div className="bg-card rounded-xl border px-6 py-14 text-center">
+          <Users2 className="text-muted-foreground mx-auto mb-2" size={28} />
+          <p className="font-medium">{searching ? 'No customers match your search.' : 'No customers yet'}</p>
+          {!searching && (
+            <p className="text-muted-foreground mt-1 text-sm">
+              They appear here when somebody signs up on cygfinance.com.
+            </p>
+          )}
+        </div>
+      ) : (
+        <div className="flex flex-col gap-2.5">
+          <div
+            className={cn(
+              CUSTOMER_ROW_GRID,
+              'text-muted-foreground px-4 text-[11px] font-medium tracking-wide uppercase',
+            )}
+          >
+            <span>Customer</span>
+            <span className="hidden lg:block">Sign-in</span>
+            <span className="hidden lg:block">Signed up</span>
+            <span className="hidden lg:block">Last login</span>
+            <span className="hidden text-right lg:block">Statements</span>
+            <span className="text-right">Rows</span>
+            <span className="text-right">Total cost</span>
+            <span className="hidden lg:block" />
           </div>
-          <Select items={SORT_LABELS} value={sort} onValueChange={v => setSort((v as Sort | null) ?? 'newest')}>
-            <SelectTrigger className="w-40">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {Object.entries(SORT_LABELS).map(([value, label]) => (
-                <SelectItem key={value} value={value}>
-                  {label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          {rows.map((c, i) => (
+            <CustomerListRow
+              key={c.id}
+              ref={i === rows.length - 1 ? sentinel : undefined}
+              customer={c}
+              onOpen={() => navigate(`/admin/customers/${c.id}`)}
+            />
+          ))}
+          {isFetchingNextPage && <div className="bg-muted h-[68px] animate-pulse rounded-xl" />}
+          {!pages.hasNextPage && rows.length > 30 && (
+            <p className="text-muted-foreground py-2 text-center text-xs">
+              That's everyone — {rows.length.toLocaleString()} customers.
+            </p>
+          )}
         </div>
       )}
-
-      <div className="bg-card overflow-hidden rounded-xl border">
-        {isLoading ? (
-          <div className="flex flex-col gap-2 p-4">
-            {[0, 1, 2, 3].map(i => (
-              <div key={i} className="bg-muted h-12 animate-pulse rounded-md" />
-            ))}
-          </div>
-        ) : isError ? (
-          <div className="px-6 py-14 text-center">
-            <AlertTriangle className="text-destructive mx-auto mb-2" size={28} />
-            <p className="font-medium">Could not load customers</p>
-            <p className="text-muted-foreground mt-1 text-sm">{error?.message}</p>
-            <Button variant="outline" size="sm" className="mt-4" disabled={isFetching} onClick={() => void refetch()}>
-              <RotateCw className={cn(isFetching && 'animate-spin')} />
-              Try again
-            </Button>
-          </div>
-        ) : !rows.length ? (
-          <div className="px-6 py-14 text-center">
-            <Users2 className="text-muted-foreground mx-auto mb-2" size={28} />
-            <p className="font-medium">{customers.length ? 'No customers match your search.' : 'No customers yet'}</p>
-            {!customers.length && (
-              <p className="text-muted-foreground mt-1 text-sm">They appear here when somebody signs up on cygfinance.com.</p>
-            )}
-          </div>
-        ) : (
-          <Table>
-            <TableHeader className="bg-muted/40">
-              <TableRow className="hover:bg-transparent">
-                <TableHead className="pl-4">Customer</TableHead>
-                <TableHead>Sign-in</TableHead>
-                <TableHead>Signed up</TableHead>
-                <TableHead className="hidden md:table-cell">Last login</TableHead>
-                <TableHead className="text-right">Statements</TableHead>
-                <TableHead className="text-right">Rows</TableHead>
-                <TableHead className="hidden pr-4 lg:table-cell">Last upload</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.map(c => (
-                <TableRow
-                  key={c.id}
-                  onClick={() => navigate(`/admin/customers/${c.id}`)}
-                  className={cn('cursor-pointer', c.deletedAt && 'opacity-55')}
-                >
-                  <TableCell className="pl-4">
-                    <div className="flex items-center gap-3">
-                      <CustomerAvatar name={c.name} url={c.avatarUrl} />
-                      <div className="min-w-0">
-                        <p className="flex items-center gap-1.5 truncate font-medium">
-                          {c.name}
-                          {c.deletedAt && <Badge variant="outline" className="text-[10px]">Deleted</Badge>}
-                        </p>
-                        <p className="text-muted-foreground truncate text-xs">{c.email ?? c.phone ?? 'No email yet'}</p>
-                      </div>
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant="outline" className={c.authType === 'GOOGLE' ? 'border-sky-300 text-sky-700' : ''}>
-                      {AUTH_LABEL[c.authType]}
-                    </Badge>
-                    {c.createdWith && (
-                      <p className="text-muted-foreground mt-1 text-[11px] whitespace-nowrap">
-                        via {CREATED_WITH_LABEL[c.createdWith]}
-                      </p>
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    <p className="text-sm whitespace-nowrap">{fmtDateTime(c.createdAt)}</p>
-                    <p className="text-muted-foreground text-xs">{fmtAgo(c.createdAt)}</p>
-                  </TableCell>
-                  <TableCell className="text-muted-foreground hidden text-sm whitespace-nowrap md:table-cell">
-                    {fmtAgo(c.lastLoginAt)}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">{c.statementCount.toLocaleString()}</TableCell>
-                  <TableCell className="text-right tabular-nums">{c.transactionCount.toLocaleString()}</TableCell>
-                  <TableCell className="text-muted-foreground hidden pr-4 text-sm whitespace-nowrap lg:table-cell">
-                    {c.lastUploadAt ? fmtAgo(c.lastUploadAt) : '—'}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-      </div>
     </>
-  );
-}
-
-function Stat({ icon, label, value, tone }: { icon: React.ReactNode; label: string; value: number; tone: string }) {
-  return (
-    <Card className="py-0">
-      <CardContent className="flex items-center gap-3 p-4">
-        <span className={cn('flex size-9 shrink-0 items-center justify-center rounded-lg', tone)}>{icon}</span>
-        <div className="min-w-0">
-          <p className="text-xl leading-tight font-semibold tabular-nums">{value.toLocaleString()}</p>
-          <p className="text-muted-foreground truncate text-xs">{label}</p>
-        </div>
-      </CardContent>
-    </Card>
   );
 }
