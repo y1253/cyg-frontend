@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { useRestartCustomerTrial } from '@/hooks/billing/useRestartCustomerTrial';
+import { CostChip } from './CostChip';
 import { TrialUsageList } from './TrialUsageList';
 
 interface TrialBlockProps {
@@ -26,13 +27,20 @@ export function TrialBlock({ customerId, trial }: TrialBlockProps) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm font-medium">
           Free trial
-          {trial.usedUp.length > 0 && <span className="ml-2 text-xs font-medium text-red-700">used up</span>}
+          {trial.over && <span className="ml-2 text-xs font-medium text-red-700">used up</span>}
         </p>
         <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setConfirm(true)}>
           <RotateCcw size={13} /> Restart trial
         </Button>
       </div>
-      <TrialUsageList trial={trial} bars />
+      {trial.limitBy === 'COST' ? (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <CostChip {...trial.cost} />
+          <span className="text-muted-foreground text-xs">AI, texts and calls since the trial started (USD)</span>
+        </div>
+      ) : (
+        <TrialUsageList trial={trial} bars />
+      )}
       {restart.error && <p className="text-destructive text-xs">{restart.error.message}</p>}
 
       <Dialog open={confirm} onOpenChange={setConfirm}>

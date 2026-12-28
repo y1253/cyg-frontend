@@ -87,11 +87,11 @@ export function CustomerSubscriptionCard({ customerId }: CustomerSubscriptionCar
           )}
 
           <LimitEditor
-            customerId={customerId}
-            used={r.month.used}
-            limit={r.month.limit}
-            own={r.transactionLimit}
-            planLimit={plan.data?.monthlyTransactionLimit ?? null}
+            key={r.month.limitBy}
+            row={r}
+            planLimit={
+              (r.month.limitBy === 'COST' ? plan.data?.monthlyCostUsd : plan.data?.monthlyTransactionLimit) ?? null
+            }
           />
 
           {r.trial && <TrialBlock customerId={customerId} trial={r.trial} />}

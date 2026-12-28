@@ -1,13 +1,13 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
-import { setCustomerTransactionLimit } from '@/api/customerBilling';
+import { setCustomerLimit, type CustomerLimitInput } from '@/api/customerBilling';
 
-/** A customer's own monthly transaction limit; null = the plan's. */
-export function useSetCustomerTransactionLimit(customerId: number) {
+/** A customer's own monthly limit (transactions or USD); null = the plan's. */
+export function useSetCustomerLimit(customerId: number) {
   const { token } = useAuth();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (limit: number | null) => setCustomerTransactionLimit(token!, customerId, limit),
+    mutationFn: (data: CustomerLimitInput) => setCustomerLimit(token!, customerId, data),
     onSuccess: data => {
       qc.setQueryData(['customer-billing', 'subscription', customerId], data);
       void qc.invalidateQueries({ queryKey: ['customer-billing', 'subscriptions'] });

@@ -4,6 +4,9 @@ const API = '/api';
 
 // ── Plan ─────────────────────────────────────────────────────────────────────
 
+/** 2026-12-28: what stops a customer — counts, or what they cost us in USD. */
+export type LimitBy = 'USAGE' | 'COST';
+
 /** The monthly plan: a subscriber's transaction limit and the free trial's allowances. */
 export interface SubscriptionPlan {
   monthlyTransactionLimit: number;
@@ -11,6 +14,11 @@ export interface SubscriptionPlan {
   trialTransactions: number;
   trialTexts: number;
   trialCallMinutes: number;
+  /** The free trial and paid customers are each limited by usage or by cost. */
+  trialLimitBy: LimitBy;
+  paidLimitBy: LimitBy;
+  trialCostUsd: number;
+  monthlyCostUsd: number;
   updatedAt: string;
 }
 
@@ -41,11 +49,21 @@ export interface UsedOf {
   limit: number;
 }
 
+/** What a customer cost us (AI + texts + calls) against the USD limit. */
+export interface CostOf {
+  usedUsd: number;
+  limitUsd: number;
+}
+
 export interface TrialUsage {
   transactions: UsedOf;
   texts: UsedOf;
   callMinutes: UsedOf;
   usedUp: TrialItem[];
+  limitBy: LimitBy;
+  cost: CostOf;
+  /** Over, by whichever limit applies. */
+  over: boolean;
 }
 
 export interface CustomerSubscriptionRow {
@@ -65,7 +83,9 @@ export interface CustomerSubscriptionRow {
   trialStartedAt: string | null;
   /** The customer's own limit; null = the plan's. */
   transactionLimit: number | null;
-  month: { month: string; used: number; limit: number };
+  /** The customer's own monthly USD limit; null = the plan's. */
+  costLimitUsd: number | null;
+  month: { month: string; used: number; limit: number; limitBy: LimitBy; cost: CostOf };
   /** Only for a customer who never paid. */
   trial: TrialUsage | null;
 }
@@ -200,16 +220,21 @@ export function fetchCustomerSubscription(token: string, customerId: number): Pr
   });
 }
 
-/** null = back to the plan's limit. */
-export function setCustomerTransactionLimit(
+/** A customer's own monthly limits: null = back to the plan's, absent = unchanged. */
+export interface CustomerLimitInput {
+  transactionLimit?: number | null;
+  costLimitUsd?: number | null;
+}
+
+export function setCustomerLimit(
   token: string,
   customerId: number,
-  transactionLimit: number | null,
+  data: CustomerLimitInput,
 ): Promise<CustomerSubscriptionRow> {
   return http({
     method: 'PATCH',
     url: `${API}/customer-billing/subscriptions/${customerId}/limit`,
-    data: { transactionLimit },
+    data,
     token,
     errorMessage: 'Could not save the limit',
   });
@@ -272,6 +297,11 @@ export function fetchCustomerPayments(
 ): Promise<CustomerPaymentsResponse> {
   const q = customerId ? `?customerId=${customerId}` : '';
   return http({ url: `${API}/customer-billing/payments${q}`, token, errorMessage: 'Could not load payments' });
+}
+
+/** "$3.20" — what a customer cost us, always USD. */
+export function usd(n: number): string {
+  return `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 /** "$12.50" in the price's own currency. */

@@ -10,13 +10,15 @@ import { fmtAgo } from '../customer-format';
 import { SUBSCRIPTION_FILTERS, periodText, priceText } from './billing-format';
 import { PlanCard } from './PlanCard';
 import { AccessBadge } from './AccessBadge';
+import { CostChip } from './CostChip';
 import { TrialUsageList } from './TrialUsageList';
 import { UsageChip } from './UsageChip';
 
 /**
  * ADMIN: the Plan card, then every customer's subscription — what they can use right now,
  * when it renews or the free months end, a failing card, this month's transactions against
- * the limit, and the free trial's usage for those who never paid.
+ * the limit, and the free trial's usage for those who never paid (dollars where the plan
+ * limits by cost).
  */
 export function SubscriptionsPanel() {
   const [filter, setFilter] = useState<SubscriptionFilter>('all');
@@ -108,11 +110,21 @@ export function SubscriptionsPanel() {
                       )}
                     </TableCell>
                     <TableCell>
-                      <UsageChip used={r.month.used} limit={r.month.limit} />
-                      {r.transactionLimit !== null && <p className="text-muted-foreground mt-1 text-[11px]">own limit</p>}
+                      {r.month.limitBy === 'COST' ? (
+                        <CostChip {...r.month.cost} />
+                      ) : (
+                        <UsageChip used={r.month.used} limit={r.month.limit} />
+                      )}
+                      {(r.month.limitBy === 'COST' ? r.costLimitUsd : r.transactionLimit) !== null && <p className="text-muted-foreground mt-1 text-[11px]">own limit</p>}
                     </TableCell>
                     <TableCell className="hidden pr-4 sm:table-cell">
-                      {r.trial ? <TrialUsageList trial={r.trial} /> : <span className="text-muted-foreground text-sm">—</span>}
+                      {!r.trial ? (
+                        <span className="text-muted-foreground text-sm">—</span>
+                      ) : r.trial.limitBy === 'COST' ? (
+                        <CostChip {...r.trial.cost} />
+                      ) : (
+                        <TrialUsageList trial={r.trial} />
+                      )}
                     </TableCell>
                   </TableRow>
                 );
