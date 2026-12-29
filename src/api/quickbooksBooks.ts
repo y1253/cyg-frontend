@@ -65,10 +65,21 @@ export interface QbMergePreview {
   stays: Array<{ count: number; why: string }>;
 }
 
+/** Request #67: a description given to another name. */
+export interface QbRuleMovePreview {
+  name: string;
+  /** QuickBooks has no such name: it is made. */
+  isNew: boolean;
+  moves: number;
+  stays: Array<{ count: number; why: string }>;
+}
+
 export interface QbPart {
   category: string;
   amount: number;
   description: string;
+  className: string | null;
+  taxCode: string | null;
 }
 
 export interface QbTransaction {
@@ -111,6 +122,8 @@ export interface QbOptions {
   locations: QbOption[];
   customers: QbOption[];
   taxCodes: QbOption[];
+  /** Request #62: the custom fields seen on the books' transactions, with their values. */
+  customFields: Array<{ id: string; name: string; values: string[] }>;
   names: string[];
 }
 
@@ -124,6 +137,8 @@ export interface QbTransactionEdit {
   locationId?: string | null;
   customerId?: string | null;
   taxCodeId?: string | null;
+  /** null / '' = clear it. */
+  customFields?: Array<{ id: string; name?: string; value: string | null }>;
 }
 
 export interface QbRule {
@@ -145,7 +160,23 @@ export interface QbRule {
   last: string | null;
   /** The old name of a business that now has one per category, with no category of its own. */
   leftover: boolean;
+  /** Request #60: what its transactions carry — the most used value and how many differ. */
+  fields: QbNameFields;
   rules: QbDescription[];
+}
+
+export interface QbFieldValue {
+  value: string;
+  others: number;
+}
+
+export interface QbNameFields {
+  class: QbFieldValue | null;
+  taxCode: QbFieldValue | null;
+  location: QbFieldValue | null;
+  customer: QbFieldValue | null;
+  /** By the custom field's name. */
+  custom: Record<string, QbFieldValue>;
 }
 
 export interface QbDescription {
@@ -225,6 +256,8 @@ export interface QbBankSetup {
 /** How many other transactions are being updated after the answer. */
 export interface QbFollowing {
   following: number;
+  /** Custom fields QuickBooks did not keep (an edit only). */
+  notSaved?: string[];
 }
 
 const base = (companyId: number) => `/api/companies/${companyId}/quickbooks-books`;
@@ -299,7 +332,13 @@ export const retryQbTransaction = (companyId: number, id: number) =>
   });
 
 export const fetchQbRules = (companyId: number, offset: number, { q, ...view }: QbRuleView) =>
-  http<{ rows: QbRule[]; total: number; nextOffset: number | null; checking: boolean }>({
+  http<{
+    rows: QbRule[];
+    total: number;
+    nextOffset: number | null;
+    checking: boolean;
+    customFieldNames: string[];
+  }>({
     url: `${base(companyId)}/rules`,
     params: { offset, ...(q ? { q } : {}), ...view },
     errorMessage: 'Failed to load the rules',
@@ -342,6 +381,23 @@ export const editQbRule = (
     url: `${base(companyId)}/rules/${ruleId}`,
     data,
     errorMessage: 'Could not change the description',
+  });
+
+/** What giving a description to another name moves; changes nothing. */
+export const previewQbRuleMove = (companyId: number, ruleId: number, name: string) =>
+  http<QbRuleMovePreview>({
+    method: 'POST',
+    url: `${base(companyId)}/rules/${ruleId}/move/preview`,
+    data: { name },
+    errorMessage: 'The name could not be checked',
+  });
+
+export const moveQbRule = (companyId: number, ruleId: number, name: string) =>
+  http<QbFollowing>({
+    method: 'POST',
+    url: `${base(companyId)}/rules/${ruleId}/move`,
+    data: { name },
+    errorMessage: 'The description could not be moved',
   });
 
 const mergeBody = (from: QbNameRef, into: QbNameRef) => {

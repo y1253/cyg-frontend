@@ -46,16 +46,19 @@ interface CreateCategory {
  */
 export function NewCategoryDialog({
   create,
+  initialName = '',
   open,
   onOpenChange,
   onCreated,
 }: {
   create: CreateCategory;
+  /** What was typed in the list it is opened from. */
+  initialName?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCreated: (name: string) => void;
 }) {
-  const [name, setName] = useState('');
+  const [name, setName] = useState(initialName);
   const [type, setType] = useState<CategoryType>('EXPENSE');
   /** QuickBooks had it already: said before the window closes. */
   const [had, setHad] = useState<string | null>(null);

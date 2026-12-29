@@ -14,29 +14,54 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import type { QbDescription, QbRule } from '@/api/quickbooksBooks';
 import { useAddQbRule } from '@/hooks/quickbooks-books/useAddQbRule';
+import { useDebounced } from '@/hooks/common/useDebounced';
 import { useEditQbRule } from '@/hooks/quickbooks-books/useEditQbRule';
+import { useMoveQbRule } from '@/hooks/quickbooks-books/useMoveQbRule';
+import { useQbRuleMovePreview } from '@/hooks/quickbooks-books/useQbRuleMovePreview';
 
-/** A bank description that belongs to this name: a new one, or `rule` changed. */
+/**
+ * A bank description that belongs to this name: a new one, or `rule` changed. Request #67: or
+ * given to another name, its transactions moved there in QuickBooks.
+ */
 export function QbDescriptionDialog({
   companyId,
   row,
   rule,
+  names,
+  primaryName,
   onClose,
 }: {
   companyId: number;
   row: QbRule;
   rule: QbDescription | null;
+  /** The names of QuickBooks, to pick from. */
+  names: string[];
+  /** Which name of the business gets a shared description. */
+  primaryName?: string;
   onClose: () => void;
 }) {
   const add = useAddQbRule(companyId);
   const edit = useEditQbRule(companyId);
-  const saving = rule ? edit : add;
+  const move = useMoveQbRule(companyId);
+  const [name, setName] = useState(row.name);
+  const wanted = name.trim();
+  const moving = !!rule && !!wanted && wanted !== row.name;
+  const asked = useDebounced(wanted, 400);
+  const preview = useQbRuleMovePreview(companyId, rule?.id ?? 0, moving ? asked : '');
+  /** The answer is about what is typed now. */
+  const plan = moving && asked === wanted ? preview.data : undefined;
+  const saving = moving ? move : rule ? edit : add;
   const [text, setText] = useState(rule?.text ?? '');
   const [matchType, setMatchType] = useState<'CONTAINS' | 'DESCRIPTION'>(rule?.kind ?? 'CONTAINS');
   const [only, setOnly] = useState(false);
   // Another business has it: asked before it is taken away.
   const taken = isApiStatus(saving.error, 409) && saving.error.message.includes('already has');
+  const textChanged = !!rule && (text.trim() !== rule.text || matchType !== rule.kind || only);
   const save = (take: boolean) => {
+    if (moving) {
+      if (plan) move.mutate({ ruleId: rule.id, name: wanted }, { onSuccess: onClose });
+      return;
+    }
     const body = { matchType, text: text.trim(), ...(take ? { take } : {}) };
     if (rule)
       edit.mutate(
@@ -55,8 +80,12 @@ export function QbDescriptionDialog({
         <DialogHeader>
           <DialogTitle className="break-words">Bank description for {row.name}</DialogTitle>
           <DialogDescription>
-            New bank transactions that match get this name. Transactions already in QuickBooks stay
-            as they are.
+            {row.leftover
+              ? `This name has one for each category now, so new bank transactions that match go to its primary name${primaryName ? `, ${primaryName}` : ''}.`
+              : 'New bank transactions that match get this name.'}{' '}
+            {moving
+              ? 'The ones it already gave the old name move too.'
+              : 'Transactions already in QuickBooks stay as they are.'}
           </DialogDescription>
         </DialogHeader>
         <form
@@ -66,11 +95,64 @@ export function QbDescriptionDialog({
             save(false);
           }}
         >
+          {rule && (
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="qb-rule-owner">Belongs to</Label>
+              <Input
+                id="qb-rule-owner"
+                list="qb-rule-owners"
+                autoComplete="off"
+                maxLength={100}
+                value={name}
+                disabled={textChanged || move.isPending}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  move.reset();
+                }}
+              />
+              <datalist id="qb-rule-owners">
+                {names.map((n) => (
+                  <option key={n} value={n} />
+                ))}
+              </datalist>
+              {!moving && (
+                <p className="text-xs text-muted-foreground">
+                  {textChanged
+                    ? 'Save the text first, then it can be given to another name.'
+                    : 'Wrong name? Pick another one, or write a new one.'}
+                </p>
+              )}
+              {moving && !plan && !preview.isError && (
+                <p className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <Loader2 className="size-3 animate-spin" /> Checking what moves…
+                </p>
+              )}
+              {plan && (
+                <ul className="flex list-disc flex-col gap-1 pl-5 text-sm">
+                  {plan.isNew && <li>{plan.name} is new: it is made in QuickBooks.</li>}
+                  <li>
+                    {plan.moves
+                      ? `${plan.moves} transaction${plan.moves === 1 ? ' moves' : 's move'} to it in QuickBooks, each keeping its category. Several categories make one name for each.`
+                      : 'No transaction has to move.'}
+                  </li>
+                  {plan.stays.map((s) => (
+                    <li key={s.why} className="text-muted-foreground">
+                      {s.count} {s.count === 1 ? 'stays' : 'stay'}: {s.why}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {moving && preview.isError && (
+                <p className="text-sm text-destructive">{(preview.error as Error).message}</p>
+              )}
+            </div>
+          )}
           <div className="flex flex-wrap gap-2">
             <Button
               type="button"
               size="sm"
               variant={matchType === 'CONTAINS' ? 'default' : 'outline'}
+              disabled={moving}
               onClick={() => setMatchType('CONTAINS')}
             >
               Contains this text
@@ -79,6 +161,7 @@ export function QbDescriptionDialog({
               type="button"
               size="sm"
               variant={matchType === 'DESCRIPTION' ? 'default' : 'outline'}
+              disabled={moving}
               onClick={() => setMatchType('DESCRIPTION')}
             >
               Exactly this description
@@ -89,6 +172,7 @@ export function QbDescriptionDialog({
             <Input
               id="qb-rule-text"
               autoFocus
+              disabled={moving}
               maxLength={191}
               value={text}
               onChange={(e) => {
@@ -108,6 +192,7 @@ export function QbDescriptionDialog({
                 type="checkbox"
                 className="mt-1"
                 checked={only}
+                disabled={moving}
                 onChange={(e) => setOnly(e.target.checked)}
               />
               <span>
@@ -131,9 +216,14 @@ export function QbDescriptionDialog({
                 Move it to {row.name}
               </Button>
             ) : (
-              <Button type="submit" disabled={saving.isPending || text.trim().length < 2}>
+              <Button
+                type="submit"
+                disabled={
+                  saving.isPending || text.trim().length < 2 || (!!rule && !wanted) || (moving && !plan)
+                }
+              >
                 {saving.isPending && <Loader2 className="size-4 animate-spin" />}{' '}
-                {rule ? 'Save' : 'Add'}
+                {moving ? 'Move' : rule ? 'Save' : 'Add'}
               </Button>
             )}
           </DialogFooter>

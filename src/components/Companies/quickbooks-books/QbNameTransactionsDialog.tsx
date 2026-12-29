@@ -1,4 +1,5 @@
-import { ExternalLink, Loader2 } from 'lucide-react';
+import { useState } from 'react';
+import { ChevronDown, ChevronRight, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -7,34 +8,48 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import type { QbRule } from '@/api/quickbooksBooks';
+import type { QbOptions, QbRule, QbTransaction } from '@/api/quickbooksBooks';
 import { useQbTransactions } from '@/hooks/quickbooks-books/useQbTransactions';
-import { qboUrl } from './qbo-url';
+import { QbSplitDialog } from './QbSplitDialog';
+import { QbTransactionDetails } from './QbTransactionDetails';
+import { QbTransactionDialog } from './QbTransactionDialog';
 
 const money = (n: number) =>
   n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-/** The transactions a name's number counts, each with its own page in QuickBooks. */
+/**
+ * The transactions a name's number counts. Request #62: a click shows everything QuickBooks has
+ * on one, and management edits / splits it here (QuickBooks is written first).
+ */
 export function QbNameTransactionsDialog({
   companyId,
   row,
+  options,
   onClose,
 }: {
   companyId: number;
   row: QbRule;
+  /** Set = management, with QuickBooks readable: edits allowed. */
+  options: QbOptions | null;
   onClose: () => void;
 }) {
   const txns = useQbTransactions(companyId, {
     under: { nameId: row.nameId, subNameId: row.subNameId },
   });
   const rows = txns.data?.pages.flatMap((p) => p.rows) ?? [];
+  const [shown, setShown] = useState<number | null>(null);
+  const [open, setOpen] = useState<{ what: 'edit' | 'split'; id: number } | null>(null);
+  // The row as last read, so an edit opened from it sees the answer of the one before.
+  const opened: QbTransaction | undefined = open ? rows.find((t) => t.id === open.id) : undefined;
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-2xl">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="break-words">Transactions of {row.name}</DialogTitle>
           <DialogDescription>
-            The links open the QuickBooks company you are signed in to: it must be this one.
+            Click one to see its fields{options ? ' and change them — saved in QuickBooks' : ''}.
+            “Open in QuickBooks” opens the QuickBooks company you are signed in to: it must be
+            this one.
           </DialogDescription>
         </DialogHeader>
         {txns.isLoading ? (
@@ -46,37 +61,45 @@ export function QbNameTransactionsDialog({
         ) : (
           <ul className="max-h-[60vh] divide-y overflow-y-auto rounded-md border">
             {rows.map((t) => {
-              const url = qboUrl(t.type, t.qbo.id);
+              const isShown = shown === t.id;
+              const Chevron = isShown ? ChevronDown : ChevronRight;
               return (
-                <li key={t.id} className="flex items-start gap-3 px-3 py-2 text-sm">
-                  <div className="min-w-0 flex-1">
-                    <p className="break-words">{t.description}</p>
-                    <p className="text-xs break-words text-muted-foreground">
-                      {t.date && new Date(`${t.date}T00:00:00`).toLocaleDateString()} ·{' '}
-                      {t.parts.length ? 'Several categories' : t.category}
-                      {t.account && ` · ${t.account}`}
-                    </p>
-                    {t.qbo.error && (
-                      <p className="text-xs break-words text-destructive">{t.qbo.error}</p>
-                    )}
-                  </div>
-                  <div className="flex shrink-0 flex-col items-end gap-0.5">
-                    <span className="tabular-nums">{money(t.amount)}</span>
-                    {url ? (
-                      <a
-                        href={url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-xs text-[#2CA01C] hover:underline"
-                      >
-                        Open in QuickBooks <ExternalLink className="size-3" />
-                      </a>
-                    ) : (
-                      !t.qbo.id && (
+                <li key={t.id} className="text-sm">
+                  <button
+                    type="button"
+                    aria-expanded={isShown}
+                    className="flex w-full items-start gap-2 px-3 py-2 text-left hover:bg-muted/50"
+                    onClick={() => setShown(isShown ? null : t.id)}
+                  >
+                    <Chevron className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                    <div className="min-w-0 flex-1">
+                      <p className="break-words">{t.description}</p>
+                      <p className="text-xs break-words text-muted-foreground">
+                        {t.date && new Date(`${t.date}T00:00:00`).toLocaleDateString()} ·{' '}
+                        {t.parts.length ? 'Several categories' : t.category}
+                        {t.account && ` · ${t.account}`}
+                      </p>
+                      {t.qbo.error && (
+                        <p className="text-xs break-words text-destructive">{t.qbo.error}</p>
+                      )}
+                    </div>
+                    <div className="flex shrink-0 flex-col items-end gap-0.5">
+                      <span className="tabular-nums">{money(t.amount)}</span>
+                      {!t.qbo.id && (
                         <span className="text-xs text-muted-foreground">Not in QuickBooks yet</span>
-                      )
-                    )}
-                  </div>
+                      )}
+                    </div>
+                  </button>
+                  {isShown && (
+                    <div className="px-3 pb-3">
+                      <QbTransactionDetails
+                        row={t}
+                        canEdit={!!options}
+                        onEdit={() => setOpen({ what: 'edit', id: t.id })}
+                        onSplit={() => setOpen({ what: 'split', id: t.id })}
+                      />
+                    </div>
+                  )}
                 </li>
               );
             })}
@@ -91,6 +114,22 @@ export function QbNameTransactionsDialog({
           >
             {txns.isFetchingNextPage && <Loader2 className="size-4 animate-spin" />} Load more
           </Button>
+        )}
+        {open?.what === 'edit' && opened && options && (
+          <QbTransactionDialog
+            companyId={companyId}
+            row={opened}
+            options={options}
+            onClose={() => setOpen(null)}
+          />
+        )}
+        {open?.what === 'split' && opened && options && (
+          <QbSplitDialog
+            companyId={companyId}
+            row={opened}
+            options={options}
+            onClose={() => setOpen(null)}
+          />
         )}
       </DialogContent>
     </Dialog>

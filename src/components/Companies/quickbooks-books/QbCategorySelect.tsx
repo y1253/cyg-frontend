@@ -1,24 +1,34 @@
 import { useMemo, useState } from 'react';
+import { Plus } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectLabel,
-  SelectSeparator,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+  Combobox,
+  ComboboxCollection,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxGroup,
+  ComboboxItem,
+  ComboboxLabel,
+  ComboboxList,
+  ComboboxSearch,
+  ComboboxTrigger,
+} from '@/components/ui/combobox';
 import type { QbOptions } from '@/api/quickbooksBooks';
 import { TYPE_LABELS } from '@/components/Companies/account-type-labels';
 import { NewCategoryDialog } from '@/components/Companies/NewCategoryDialog';
 import { useCreateQbCategory } from '@/hooks/quickbooks-books/useCreateQbCategory';
 
-/** The last line of the list; not a category. */
-const NEW = '\u0000new';
 const ORDER = ['EXPENSE', 'INCOME', 'ASSET', 'LIABILITY', 'EQUITY'];
 
-/** One of the QuickBooks file's own categories, by section — or a new one, made there at once. */
+interface Section {
+  value: string;
+  items: string[];
+}
+
+/**
+ * One of the QuickBooks file's own categories, by section — or a new one, made there at once.
+ * Request #65: typing filters the list.
+ */
 export function QbCategorySelect({
   companyId,
   id,
@@ -33,52 +43,75 @@ export function QbCategorySelect({
   onChange: (category: string) => void;
 }) {
   const create = useCreateQbCategory(companyId);
-  const [adding, setAdding] = useState(false);
-  const groups = useMemo(
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  /** The name the new category starts with; null = not adding one. */
+  const [adding, setAdding] = useState<string | null>(null);
+  const sections = useMemo<Section[]>(
     () =>
-      ORDER.map((type) => ({ type, list: categories.filter((c) => c.type === type) })).filter(
-        (g) => g.list.length,
-      ),
-    [categories],
-  );
-  const labels = useMemo(
-    () => Object.fromEntries(categories.map((c) => [c.name, c.name])),
+      ORDER.map((type) => ({
+        value: type,
+        items: categories.filter((c) => c.type === type).map((c) => c.name),
+      })).filter((s) => s.items.length),
     [categories],
   );
   return (
     <>
-    <Select
-      items={labels}
-      value={value}
-      onValueChange={(v) => (v === NEW ? setAdding(true) : v && onChange(v))}
-    >
-      <SelectTrigger id={id} className="w-full">
-        <SelectValue placeholder="Choose a category" />
-      </SelectTrigger>
-      <SelectContent className="max-h-72">
-        {groups.map(({ type, list }) => (
-          <SelectGroup key={type}>
-            <SelectLabel>{TYPE_LABELS[type] ?? type}</SelectLabel>
-            {list.map((c) => (
-              <SelectItem key={c.name} value={c.name}>
-                {c.name}
-              </SelectItem>
-            ))}
-          </SelectGroup>
-        ))}
-        <SelectSeparator />
-        {/* Always in sight, above the list's own scroll arrow. */}
-        <SelectItem value={NEW} className="sticky bottom-6 z-10 bg-popover font-medium">
-          New category…
-        </SelectItem>
-      </SelectContent>
-    </Select>
-    <NewCategoryDialog
-      create={create}
-      open={adding}
-      onOpenChange={setAdding}
-      onCreated={onChange}
-    />
+      <Combobox
+        items={sections}
+        open={open}
+        onOpenChange={setOpen}
+        inputValue={query}
+        onInputValueChange={setQuery}
+        value={value}
+        onValueChange={(v: string | null) => v && onChange(v)}
+        autoHighlight
+      >
+        <ComboboxTrigger id={id}>
+          {value || <span className="text-muted-foreground">Choose a category</span>}
+        </ComboboxTrigger>
+        <ComboboxContent>
+          <ComboboxSearch placeholder="Type to search…" aria-label="Search categories" />
+          <ComboboxEmpty>Nothing matches.</ComboboxEmpty>
+          <ComboboxList>
+            {(section: Section) => (
+              <ComboboxGroup key={section.value} items={section.items}>
+                <ComboboxLabel>{TYPE_LABELS[section.value] ?? section.value}</ComboboxLabel>
+                <ComboboxCollection>
+                  {(name: string) => (
+                    <ComboboxItem key={name} value={name}>
+                      {name}
+                    </ComboboxItem>
+                  )}
+                </ComboboxCollection>
+              </ComboboxGroup>
+            )}
+          </ComboboxList>
+          <div className="shrink-0 border-t p-1">
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="w-full justify-start"
+              onClick={() => {
+                setAdding(query.trim());
+                setOpen(false);
+              }}
+            >
+              <Plus className="size-4" /> New category…
+            </Button>
+          </div>
+        </ComboboxContent>
+      </Combobox>
+      {adding !== null && (
+        <NewCategoryDialog
+          create={create}
+          initialName={adding}
+          open
+          onOpenChange={(o) => !o && setAdding(null)}
+          onCreated={onChange}
+        />
+      )}
     </>
   );
 }

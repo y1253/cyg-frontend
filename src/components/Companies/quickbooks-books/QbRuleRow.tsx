@@ -8,6 +8,7 @@ import { useRemoveQbRule } from '@/hooks/quickbooks-books/useRemoveQbRule';
 import { useSetQbPrimary } from '@/hooks/quickbooks-books/useSetQbPrimary';
 import { cn } from '@/lib/utils';
 import { QbNameTags } from './QbNameTags';
+import { fieldText, type QbRuleColumn } from './qb-rule-columns';
 
 const SHOWN = 4;
 
@@ -15,6 +16,7 @@ const SHOWN = 4;
 export function QbRuleRow({
   companyId,
   row,
+  fieldColumns,
   canEdit,
   over,
   onDragStart,
@@ -24,6 +26,8 @@ export function QbRuleRow({
 }: {
   companyId: number;
   row: QbRule;
+  /** Request #60: class, tax code, custom fields … as its transactions carry them. */
+  fieldColumns: QbRuleColumn[];
   canEdit: boolean;
   /** Another name is held above it. */
   over: 'drop' | 'refused' | null;
@@ -101,6 +105,27 @@ export function QbRuleRow({
           <span className="text-xs text-muted-foreground">—</span>
         )}
       </TableCell>
+      {fieldColumns.map((c) => {
+        const t = fieldText(row.fields ? c.pick(row.fields) : null);
+        return (
+          <TableCell key={c.key} className="max-w-40 whitespace-normal">
+            {t ? (
+              <span
+                title={
+                  t.more
+                    ? `Most of its transactions: ${t.main}; ${t.more.slice(1)} have something else`
+                    : undefined
+                }
+              >
+                <span className="text-sm">{t.main}</span>
+                {t.more && <span className="block text-xs text-muted-foreground">{t.more}</span>}
+              </span>
+            ) : (
+              <span className="text-xs text-muted-foreground">—</span>
+            )}
+          </TableCell>
+        );
+      })}
       <TableCell className="max-w-96 whitespace-normal">
         <div className="flex flex-wrap items-center gap-1">
           {row.rules.slice(0, all ? undefined : SHOWN).map((r) => {
@@ -116,7 +141,7 @@ export function QbRuleRow({
                   <button
                     type="button"
                     className="truncate hover:underline"
-                    title={`${r.text} — click to change it`}
+                    title={`${r.text} — click to change it or give it to another name`}
                     onClick={() => onDescription(r)}
                   >
                     {text}
@@ -130,7 +155,7 @@ export function QbRuleRow({
                   <button
                     type="button"
                     aria-label={`Remove ${r.text}`}
-                    title={r.shared ? 'Remove it from every name of this business' : 'Remove'}
+                    title={`${r.shared ? 'Remove it from every name of this business' : 'Remove it'}. It will not come back by itself; QuickBooks is not changed.`}
                     className="shrink-0"
                     disabled={remove.isPending}
                     onClick={() => remove.mutate(r.id)}
@@ -167,7 +192,7 @@ export function QbRuleRow({
                 <Star className="size-4" /> Make primary
               </Button>
             )}
-            {editable && !row.isMix && !row.leftover && (
+            {editable && !row.isMix && (
               <Button
                 size="sm"
                 variant="ghost"

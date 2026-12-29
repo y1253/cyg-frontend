@@ -22,7 +22,9 @@ import { QbMergeResultNote } from './QbMergeResultNote';
 import { QbNameFilters } from './QbNameFilters';
 import { QbNameTransactionsDialog } from './QbNameTransactionsDialog';
 import { QbNameDialog } from './QbNameDialog';
+import { QbRuleColumnsMenu } from './QbRuleColumnsMenu';
 import { QbRuleRow } from './QbRuleRow';
+import { ruleColumns } from './qb-rule-columns';
 import { QbSortButton, QbSortHead } from './QbSortHead';
 import { qbMergeRefusal } from './qb-merge';
 
@@ -48,6 +50,22 @@ export function QbRulesSection({ companyId, canEdit }: { companyId: number; canE
   const [merging, setMerging] = useState<{ from: QbRule; into: QbRule } | null>(null);
   const rows = rules.data?.pages.flatMap((p) => p.rows) ?? [];
   const total = rules.data?.pages[0]?.total ?? 0;
+  // Request #60: the class / tax code / custom field columns, hidden ones kept per viewer.
+  const storeKey = `qb-rules-columns-${companyId}`;
+  const [hidden, setHidden] = useState<Set<string>>(() => {
+    try {
+      return new Set(JSON.parse(localStorage.getItem(storeKey) ?? '[]') as string[]);
+    } catch {
+      return new Set();
+    }
+  });
+  const hide = (next: Set<string>) => {
+    setHidden(next);
+    localStorage.setItem(storeKey, JSON.stringify([...next]));
+  };
+  const customNames = rules.data?.pages[0]?.customFieldNames;
+  const allColumns = ruleColumns(rows, customNames ?? []);
+  const fieldColumns = allColumns.filter((c) => !hidden.has(c.key));
   const editable = canEdit && !!options.data;
   const byKey = (key: string) => rows.find((r) => r.key === key);
   const { drag, start, refusal, ghost } = usePointerDrag<QbRule>({
@@ -74,6 +92,7 @@ export function QbRulesSection({ companyId, canEdit }: { companyId: number; canE
           />
         </div>
         <span className="text-xs text-muted-foreground">{total} names</span>
+        <QbRuleColumnsMenu columns={allColumns} hidden={hidden} onChange={hide} />
         {rules.isFetching && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
         {status?.checking && !status.job && (
           <span className="ml-auto text-xs text-muted-foreground">Checking QuickBooks…</span>
@@ -123,6 +142,11 @@ export function QbRulesSection({ companyId, canEdit }: { companyId: number; canE
                   </div>
                 </TableHead>
                 <QbSortHead by="category" label="Category" value={sort} onChange={setSort} />
+                {fieldColumns.map((c) => (
+                  <TableHead key={c.key} className="whitespace-nowrap">
+                    {c.label}
+                  </TableHead>
+                ))}
                 <TableHead>Bank descriptions</TableHead>
                 {editable && <TableHead />}
               </TableRow>
@@ -133,6 +157,7 @@ export function QbRulesSection({ companyId, canEdit }: { companyId: number; canE
                   key={r.key}
                   companyId={companyId}
                   row={r}
+                  fieldColumns={fieldColumns}
                   canEdit={editable}
                   over={drag?.over === r.key ? (refusal ? 'refused' : 'drop') : null}
                   onDragStart={start(r, r.name)}
@@ -168,6 +193,7 @@ export function QbRulesSection({ companyId, canEdit }: { companyId: number; canE
         <QbNameTransactionsDialog
           companyId={companyId}
           row={showing}
+          options={editable ? (options.data ?? null) : null}
           onClose={() => setShowing(null)}
         />
       )}
@@ -176,6 +202,8 @@ export function QbRulesSection({ companyId, canEdit }: { companyId: number; canE
           companyId={companyId}
           row={describing.row}
           rule={describing.rule}
+          names={options.data?.names ?? []}
+          primaryName={rows.find((r) => r.nameId === describing.row.nameId && r.primary)?.name}
           onClose={() => setDescribing(null)}
         />
       )}
