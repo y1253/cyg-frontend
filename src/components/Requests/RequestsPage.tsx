@@ -34,6 +34,7 @@ export function RequestsPage() {
   // that request — scrolled to and ringed.
   const [params] = useSearchParams();
   const focusId = Number(params.get('request')) || null;
+  const focusChat = params.get('chat') === '1';
   const focusShown = focusId !== null && list.some((r) => r.id === focusId);
   useEffect(() => {
     if (!focusShown) return;
@@ -103,7 +104,12 @@ export function RequestsPage() {
             // Room at the end: the bug button floats over the corner.
             <ul className="flex flex-col gap-3 pb-20">
               {list.map((r) => (
-                <RequestCard key={r.id} request={r} focused={r.id === focusId} />
+                <RequestCard
+                  key={r.id}
+                  request={r}
+                  focused={r.id === focusId}
+                  openChat={r.id === focusId && focusChat}
+                />
               ))}
             </ul>
           )}

@@ -29,6 +29,30 @@ export interface FeatureRequestAsker {
   contactMethod: string | null;
   /** 2026-12-13: the files THEY attached to their ask. */
   attachments: FeatureRequestFile[];
+  /** step11 (2026-12-28): their private chat with the team — size, replies no admin opened, last one. */
+  chat: { count: number; unread: number; lastAt: string | null };
+}
+
+/** step11 (2026-12-28): one message of an asker's private chat with the team. */
+export interface RequestChatMessage {
+  id: number;
+  /** IN = the asker wrote, OUT = the team. */
+  direction: 'IN' | 'OUT';
+  text: string;
+  createdAt: string;
+  /** OUT: the admin who wrote it. */
+  author: { id: number; name: string } | null;
+  askerReadAt: string | null;
+  /** OUT to a customer: when it was texted / emailed, or why not. */
+  notifiedAt: string | null;
+  notifyError: string | null;
+}
+
+export interface RequestChatThread {
+  linkId: number;
+  requestId: number;
+  asker: { kind: 'customer' | 'staff'; id: number; name: string };
+  messages: RequestChatMessage[];
 }
 
 /** 2026-12-13: a file a customer attached to a request (stored in R2). */
@@ -75,7 +99,7 @@ export interface FeatureRequest {
   request: string;
   summary: string;
   status: FeatureStatus;
-  /** Shown to the customers. */
+  /** The old note to the customers (read-only since step11 — the team writes comments / chats). */
   staffNote: string | null;
   updatedBy: string | null;
   /** 2026-12-09: when each status was first reached (submitted = `createdAt`). */
@@ -93,6 +117,8 @@ export interface FeatureRequest {
   videos: FeatureRequestVideo[];
   /** step8 (2026-12-20, request #36): the team's comments, oldest first. */
   comments: FeatureRequestComment[];
+  /** step11 (2026-12-28): askers' private replies no admin opened yet. */
+  unreadChats: number;
 }
 
 /** step8 (2026-12-20): a comment from the team — every asker is told, with a link. */
@@ -149,19 +175,38 @@ export function fetchFeatureRequests(
   });
 }
 
-export async function fetchFeatureRequestOpenCount(token: string): Promise<number> {
-  const res = await http<{ count: number }>({
+/** `count` = requests nobody looked at; step11: `unreadChats` = askers' replies nobody opened. */
+export function fetchFeatureRequestOpenCount(token: string): Promise<{ count: number; unreadChats: number }> {
+  return http<{ count: number; unreadChats: number }>({
     url: '/api/feature-requests/open-count',
     token,
     errorMessage: 'Failed to load the count',
   });
-  return res.count;
+}
+
+/** step11 (2026-12-28): one asker's private chat; opening it marks their replies read. */
+export function fetchRequestChat(token: string, linkId: number): Promise<RequestChatThread> {
+  return http<RequestChatThread>({
+    url: `/api/feature-requests/links/${linkId}/chat`,
+    token,
+    errorMessage: 'Failed to load the chat',
+  });
+}
+
+export function sendRequestChat(token: string, linkId: number, text: string): Promise<RequestChatThread> {
+  return http<RequestChatThread>({
+    method: 'POST',
+    url: `/api/feature-requests/links/${linkId}/chat`,
+    data: { text },
+    token,
+    errorMessage: 'Failed to send the message',
+  });
 }
 
 export function updateFeatureRequest(
   token: string,
   id: number,
-  data: { status?: FeatureStatus; staffNote?: string; type?: FeatureType },
+  data: { status?: FeatureStatus; type?: FeatureType },
 ): Promise<FeatureRequest> {
   return http<FeatureRequest>({
     method: 'PATCH',

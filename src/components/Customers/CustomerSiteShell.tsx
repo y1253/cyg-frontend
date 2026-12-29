@@ -26,7 +26,9 @@ export function CustomerSiteShell({
   // AI rules waiting for review — the Rules pill (and the AI assistant tab) carry the count.
   const pending = useAiRulePendingCount().data ?? 0;
   // step12e: feature requests nobody has looked at yet.
-  const openRequests = useFeatureRequestOpenCount().data ?? 0;
+  // step11 (2026-12-28): plus askers' private replies no admin opened yet.
+  const counts = useFeatureRequestOpenCount().data;
+  const openRequests = (counts?.count ?? 0) + (counts?.unreadChats ?? 0);
   // A customer's detail page (active null) sits under Customers.
   const group = groupOf(active ?? 'customers');
   return (

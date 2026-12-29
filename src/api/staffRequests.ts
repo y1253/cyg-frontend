@@ -50,6 +50,33 @@ export interface StaffRequest {
   writing: boolean;
   videos: StaffRequestVideo[];
   attachments: StaffRequestFile[];
+  /** step11 (2026-12-28): their private chat with the team — messages, the team's unread ones. */
+  chatCount: number;
+  chatUnread: number;
+}
+
+/** step11 (2026-12-28): one message of a staff asker's private chat with the team. */
+export interface StaffChatMessage {
+  id: number;
+  /** IN = they wrote, OUT = the team. */
+  direction: 'IN' | 'OUT';
+  text: string;
+  createdAt: string;
+  author: { id: number; name: string } | null;
+}
+
+export function fetchStaffRequestChat(token: string, requestId: number): Promise<StaffChatMessage[]> {
+  return http({ url: `/api/staff-requests/${requestId}/chat`, token, errorMessage: 'Could not load the chat.' });
+}
+
+export function sendStaffRequestChat(token: string, requestId: number, text: string): Promise<StaffChatMessage[]> {
+  return http({
+    method: 'POST',
+    url: `/api/staff-requests/${requestId}/chat`,
+    data: { text },
+    token,
+    errorMessage: 'Could not send the message.',
+  });
 }
 
 export function fetchStaffRequests(token: string): Promise<StaffRequest[]> {

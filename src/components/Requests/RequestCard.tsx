@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { DeleteDialog } from './DeleteDialog';
 import { RequestCardFiles } from './RequestCardFiles';
+import { StaffRequestChat } from './StaffRequestChat';
 import { RequestProgress } from './RequestProgress';
 import { WatchButton } from './WatchButton';
 
@@ -18,9 +19,11 @@ const TYPE_CLASS: Record<FeatureType, string> = {
 interface RequestCardProps {
   request: StaffRequest;
   focused: boolean;
+  /** step11 (2026-12-28): `&chat=1` in the link — open the chat with the team. */
+  openChat?: boolean;
 }
 
-export function RequestCard({ request: r, focused }: RequestCardProps) {
+export function RequestCard({ request: r, focused, openChat = false }: RequestCardProps) {
   const type: FeatureType = r.type === 'BUG' ? 'BUG' : 'FEATURE';
   const done = r.status === 'DONE';
   const [deleting, setDeleting] = useState(false);
@@ -116,6 +119,7 @@ export function RequestCard({ request: r, focused }: RequestCardProps) {
           ))}
         </ul>
       )}
+      {!r.writing && <StaffRequestChat request={r} initiallyOpen={openChat} />}
       <DeleteDialog request={r} open={deleting} onOpenChange={setDeleting} />
     </li>
   );

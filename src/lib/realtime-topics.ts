@@ -170,8 +170,9 @@ export function keysFor(event: RealtimeEvent): unknown[][] {
       );
 
     // 2026-12-13: sent only to the staff on a request — their Building together list.
+    // step11 (2026-12-28): also the admins' list when an asker replies in a request's chat.
     case 'feature-requests':
-      return [['staff-requests']];
+      return [['staff-requests'], ['feature-requests']];
   }
 
   // An unrecognised topic is a NEWER SERVER talking to an older bundle — this is an

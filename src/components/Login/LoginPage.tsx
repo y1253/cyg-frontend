@@ -242,7 +242,6 @@ export function LoginPage() {
                 exhausted={faceAttempts >= MAX_FACE_ATTEMPTS}
                 onBack={() => goToStage('email')}
                 onCapture={handleFaceCapture}
-                onError={setError}
                 onRetry={retryFace}
               />
             )}

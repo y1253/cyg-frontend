@@ -1,31 +1,41 @@
-import { useState } from 'react';
-import { Bug, ChevronDown, ChevronRight, Lightbulb, Users } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Bug, ChevronDown, ChevronRight, Lightbulb, MessageCircle, Users } from 'lucide-react';
 import { FEATURE_STATUSES, FEATURE_TYPES, type FeatureRequest, type FeatureStatus, type FeatureType } from '@/api/featureRequests';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Textarea } from '@/components/ui/textarea';
 import { useUpdateFeatureRequest } from '@/hooks/feature-requests/useUpdateFeatureRequest';
 import { cn } from '@/lib/utils';
 import { fmtDateTime } from '@/components/Customers/customer-format';
 import { AskerName } from './AskerName';
 import { CONTACT_LABEL, statusDates } from './feature-request-utils';
 import { FEATURE_STATUS, FEATURE_TYPE, STATUS_ITEMS, TYPE_ITEMS } from './request-labels';
+import { RequestChatPanel } from './RequestChatPanel';
 import { RequestComments } from './RequestComments';
 import { RequestFiles } from './RequestFiles';
 import { WatchButton } from './WatchButton';
 
 interface RequestRowProps {
   request: FeatureRequest;
+  /** step11 (2026-12-28): `?request=<id>&chat=<linkId>` — open that asker's chat and scroll to it. */
+  focusChat?: number | null;
+  /** `?request=<id>` alone — scroll to this request. */
+  focused?: boolean;
 }
 
-export function RequestRow({ request: r }: RequestRowProps) {
+export function RequestRow({ request: r, focusChat = null, focused = false }: RequestRowProps) {
   const update = useUpdateFeatureRequest();
   const [status, setStatus] = useState<FeatureStatus>(r.status);
   const [kind, setKind] = useState<FeatureType>(r.type);
-  const [note, setNote] = useState(r.staffNote ?? '');
-  const [showPeople, setShowPeople] = useState(false);
-  const dirty = status !== r.status || kind !== r.type || note.trim() !== (r.staffNote ?? '');
+  const [showPeople, setShowPeople] = useState(focusChat !== null);
+  // step11 (2026-12-28): the askers whose private chat is open.
+  const [chats, setChats] = useState<number[]>(focusChat !== null ? [focusChat] : []);
+  const rowRef = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (focused && focusChat === null) rowRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }, [focused, focusChat]);
+  const toggleChat = (id: number) => setChats((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]));
+  const dirty = status !== r.status || kind !== r.type;
   const s = FEATURE_STATUS[r.status] ?? FEATURE_STATUS.OPEN;
   const t = FEATURE_TYPE[r.type] ?? FEATURE_TYPE.FEATURE;
   const first = r.customers[0];
@@ -36,10 +46,10 @@ export function RequestRow({ request: r }: RequestRowProps) {
   const failed = r.customers.filter((c) => c.customer && c.notifyError);
   const customersOn = r.customers.filter((c) => c.customer).length;
 
-  const save = () => update.mutate({ id: r.id, status, type: kind, staffNote: note });
+  const save = () => update.mutate({ id: r.id, status, type: kind });
 
   return (
-    <li className="rounded-xl border bg-white px-4 py-3 text-sm">
+    <li ref={rowRef} className={cn('rounded-xl border bg-white px-4 py-3 text-sm', focused && 'ring-2 ring-indigo-300')}>
       <div className="flex flex-wrap items-center gap-2">
         {r.queue && (
           <span
@@ -61,6 +71,12 @@ export function RequestRow({ request: r }: RequestRowProps) {
           <Users className="size-3" />
           {r.people} {r.people === 1 ? 'person' : 'people'}
         </Badge>
+        {r.unreadChats > 0 && (
+          <Badge className="gap-1 bg-teal-600 px-1.5 py-0 text-[11px] text-white">
+            <MessageCircle className="size-3" />
+            {r.unreadChats} new {r.unreadChats === 1 ? 'reply' : 'replies'}
+          </Badge>
+        )}
         {processing && <span className="text-xs text-muted-foreground">video processing…</span>}
       </div>
       <div className="mt-1 flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
@@ -92,7 +108,7 @@ export function RequestRow({ request: r }: RequestRowProps) {
         className="mt-2 flex items-center gap-1 text-xs font-medium text-indigo-700 hover:underline"
       >
         {showPeople ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
-        People who asked ({r.people})
+        People who asked ({r.people}) — chat with each privately
       </button>
       {showPeople && (
         <ul className="mt-1.5 flex flex-col gap-1.5 border-l-2 border-indigo-100 pl-3">
@@ -128,6 +144,26 @@ export function RequestRow({ request: r }: RequestRowProps) {
                   {c.attachments.map((a) => a.filename).join(', ')}
                 </p>
               )}
+              <button
+                type="button"
+                onClick={() => toggleChat(c.id)}
+                className="mt-1 inline-flex items-center gap-1 rounded-md border border-teal-200 bg-teal-50 px-2 py-0.5 text-[11px] font-medium text-teal-800 hover:bg-teal-100"
+              >
+                <MessageCircle className="size-3" />
+                {chats.includes(c.id) ? 'Hide chat' : 'Chat privately'}
+                {c.chat.count > 0 && <span className="text-teal-700/70">({c.chat.count})</span>}
+                {c.chat.unread > 0 && (
+                  <span className="rounded-full bg-teal-600 px-1.5 text-[10px] text-white">{c.chat.unread} new</span>
+                )}
+              </button>
+              {chats.includes(c.id) && (
+                <RequestChatPanel
+                  linkId={c.id}
+                  askerName={c.customer?.name ?? c.user?.name ?? 'them'}
+                  isCustomer={!!c.customer}
+                  focus={focusChat === c.id}
+                />
+              )}
             </li>
           ))}
         </ul>
@@ -158,14 +194,6 @@ export function RequestRow({ request: r }: RequestRowProps) {
             ))}
           </SelectContent>
         </Select>
-        <Textarea
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          placeholder="Note to the customers (optional) — e.g. where to find it"
-          rows={2}
-          maxLength={2000}
-          className="min-h-9 flex-1"
-        />
         <Button onClick={save} disabled={!dirty || update.isPending} className="shrink-0">
           {update.isPending ? 'Saving…' : 'Save'}
         </Button>
@@ -185,6 +213,11 @@ export function RequestRow({ request: r }: RequestRowProps) {
         <p className="mt-1 text-xs text-muted-foreground">Saving takes it out of the queue.</p>
       )}
       {update.isError && <p className="mt-1.5 text-xs text-destructive">{update.error.message}</p>}
+      {r.staffNote && (
+        <p className="mt-1.5 text-xs text-muted-foreground">
+          Old note to the customers: <span className="whitespace-pre-line text-foreground">{r.staffNote}</span>
+        </p>
+      )}
       <RequestComments request={r} />
       {r.status !== 'OPEN' && customersOn > 0 && (
         <p className={cn('mt-1.5 text-xs', failed.length ? 'text-destructive' : 'text-muted-foreground')}>

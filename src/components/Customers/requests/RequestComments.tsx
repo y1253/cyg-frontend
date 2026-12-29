@@ -29,7 +29,7 @@ export function RequestComments({ request: r }: RequestCommentsProps) {
     <div className="mt-3 rounded-lg border border-indigo-100 bg-indigo-50/40 px-3 py-2">
       <p className="flex items-center gap-1.5 text-xs font-medium text-indigo-800">
         <MessageSquare className="size-3.5" />
-        Comments from the team{r.comments.length > 0 && ` (${r.comments.length})`}
+        Message everyone who asked{r.comments.length > 0 && ` (${r.comments.length})`}
       </p>
       {r.comments.length > 0 && (
         <ul className="mt-1.5 flex flex-col gap-1.5">
@@ -58,7 +58,7 @@ export function RequestComments({ request: r }: RequestCommentsProps) {
         <Textarea
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder="Write a comment — everyone who asked is told, with a link to this request"
+          placeholder="Write to everyone who asked — each is told, with a link to this request"
           rows={2}
           maxLength={4000}
           className="min-h-9 flex-1 bg-white"

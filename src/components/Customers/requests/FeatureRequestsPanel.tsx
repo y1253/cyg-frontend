@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Lightbulb, ListOrdered } from 'lucide-react';
 import { FEATURE_STATUSES, FEATURE_TYPES, type FeatureStatus, type FeatureType } from '@/api/featureRequests';
 import { Button } from '@/components/ui/button';
@@ -21,6 +22,10 @@ export function FeatureRequestsPanel() {
   const [filter, setFilter] = useState<FeatureStatus | null>(null);
   const [type, setType] = useState<FeatureType | null>(null);
   const { data = [], isLoading, isError } = useFeatureRequests(filter, type, 'queue');
+  // step11 (2026-12-28): the reply message links `?request=<id>&chat=<linkId>`.
+  const [params] = useSearchParams();
+  const focusRequest = Number(params.get('request')) || null;
+  const focusChat = Number(params.get('chat')) || null;
   return (
     <div className="flex flex-col gap-5">
       <Card className="border-indigo-100">
@@ -34,8 +39,9 @@ export function FeatureRequestsPanel() {
               Bug reports and feature requests from customers — saved by the AI, typed, or recorded with the bug
               button. When several customers ask for the same thing it is ONE request with everyone on it, and each
               recording gives it its own video piece. Open requests wait in the queue (bugs first, most people,
-              oldest); drag one in the Queue to put it where you want. Set a status and a note — every customer who
-              asked sees both, and marking one Complete texts or emails each of them.
+              oldest); drag one in the Queue to put it where you want. Every status change texts or emails each customer
+              who asked. Write to all of them with "Message everyone who asked", or open "Chat privately" beside one
+              person — they can reply from the link in any update, and only the team sees their replies.
             </p>
           </div>
         </CardContent>
@@ -88,7 +94,12 @@ export function FeatureRequestsPanel() {
           ) : (
             <ul className="flex flex-col gap-2">
               {data.map((r) => (
-                <RequestRow key={r.id} request={r} />
+                <RequestRow
+                  key={r.id}
+                  request={r}
+                  focused={r.id === focusRequest}
+                  focusChat={r.id === focusRequest ? focusChat : null}
+                />
               ))}
             </ul>
           )}

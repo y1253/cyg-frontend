@@ -6,6 +6,12 @@ import {
   type PoseTarget,
 } from '../../lib/faceQuality';
 import { useFaceCaptureGate } from '@/hooks/users/useFaceCaptureGate';
+import {
+  cameraErrorMessage,
+  cameraErrorName,
+  isTransientCameraError,
+  shouldTryPlainConstraints,
+} from '@/lib/camera-errors';
 
 /** How long to wait before offering a manual shutter as an escape hatch. */
 const MANUAL_FALLBACK_MS = 8000;
@@ -30,23 +36,20 @@ interface Props {
   mirrored?: boolean;
 }
 
-function cameraErrorMessage(err: unknown): string {
-  const name = err instanceof Error ? err.name : '';
-  switch (name) {
-    case 'NotAllowedError':
-    case 'SecurityError':
-      return 'Camera access denied. Allow camera access in your browser settings, then try again.';
-    case 'NotFoundError':
-    case 'OverconstrainedError':
-      return 'No camera found on this device.';
-    case 'NotReadableError':
-      // By far the most likely failure in an office, and the one a generic
-      // "denied" message sends people to entirely the wrong place for.
-      return 'Camera is in use by another app (Zoom, Teams…). Close it and try again.';
-    default:
-      return 'Could not start the camera. Try again.';
-  }
-}
+const HD_VIDEO: MediaTrackConstraints = {
+  facingMode: 'user',
+  // 720p rather than 480p: at the gate's minimum face size this yields a
+  // ~360px face instead of ~180px, which is thin for reliable matching.
+  width: { ideal: 1280 },
+  height: { ideal: 720 },
+};
+
+/** Waits between retries of a busy camera (one that is still being released, or held). */
+const BUSY_RETRY_MS = [500, 1000, 2000];
+/** From the stream arriving to the first picture with a size. */
+const FIRST_FRAME_MS = 10_000;
+/** getUserMedia itself, only when permission is already granted (no prompt to wait on). */
+const GUM_TIMEOUT_MS = 12_000;
 
 export function WebcamCapture({
   onCapture,
@@ -68,60 +71,198 @@ export function WebcamCapture({
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  /** Shown over the video while the camera is being (re)started ("Camera busy — retrying…"). */
+  const [notice, setNotice] = useState<string | null>(null);
   const [flash, setFlash] = useState(false);
   const [showManual, setShowManual] = useState(mode === 'manual');
 
   const start = useCallback(() => {
     setError(null);
+    setNotice(null);
     setReady(false);
     setAttempt((n) => n + 1);
   }, []);
 
+  /**
+   * Opens the camera, and keeps it open through the things that used to leave the
+   * login page without one: a camera still busy (another app, or the last stream not
+   * released yet — retried), a driver refusing 720p (plain fallback), a stream that
+   * never shows a picture (watchdog, one restart), and a track that ends mid-way
+   * (one restart). Each open is a numbered run, so a late answer of an older run only
+   * stops its own tracks.
+   */
   useEffect(() => {
     if (!autoStart) return;
     let cancelled = false;
+    let run = 0;
+    let stream: MediaStream | null = null;
+    let detachMeta: (() => void) | null = null;
+    let stallRestarts = 0;
+    let endedRestarts = 0;
+    const timers = new Set<ReturnType<typeof setTimeout>>();
     // Capture the node now: by cleanup time the ref may already point elsewhere.
     const video = videoRef.current;
 
-    navigator.mediaDevices
-      .getUserMedia({
-        video: {
-          facingMode: 'user',
-          // 720p rather than 480p: at the gate's minimum face size this yields a
-          // ~360px face instead of ~180px, which is thin for reliable matching.
-          width: { ideal: 1280 },
-          height: { ideal: 720 },
-        },
-      })
-      .then((stream) => {
-        if (cancelled) {
-          stream.getTracks().forEach((t) => t.stop());
-          return;
-        }
-        streamRef.current = stream;
-        if (!video) return;
-        video.srcObject = stream;
-        // Wait for metadata: until it arrives videoWidth is 0, and capturing then
-        // silently produces a black frame at the fallback dimensions.
-        video.onloadedmetadata = () => {
-          void video.play().catch(() => undefined);
-          if (!cancelled) setReady(true);
-        };
-      })
-      .catch((err: unknown) => {
-        if (cancelled) return;
-        const message = cameraErrorMessage(err);
-        setError(message);
-        onError?.(message);
-      });
+    const later = (ms: number, fn: () => void) => {
+      const t = setTimeout(() => {
+        timers.delete(t);
+        fn();
+      }, ms);
+      timers.add(t);
+      return t;
+    };
+    const clear = (t: ReturnType<typeof setTimeout> | undefined) => {
+      if (t === undefined) return;
+      clearTimeout(t);
+      timers.delete(t);
+    };
+    const wait = (ms: number) => new Promise<void>((resolve) => later(ms, resolve));
 
-    return () => {
-      cancelled = true;
+    const stopStream = () => {
+      detachMeta?.();
+      detachMeta = null;
       // Null the srcObject before stopping tracks, or Chrome can leave the camera
       // indicator lit after unmount.
       if (video) video.srcObject = null;
-      streamRef.current?.getTracks().forEach((t) => t.stop());
+      stream?.getTracks().forEach((t) => {
+        t.onended = null;
+        t.stop();
+      });
+      stream = null;
       streamRef.current = null;
+    };
+
+    const fail = (name: string, err?: unknown) => {
+      if (cancelled) return;
+      console.warn('[camera] failed:', name || 'unknown', err instanceof Error ? err.message : '');
+      stopStream();
+      const message = cameraErrorMessage(name);
+      setNotice(null);
+      setReady(false);
+      setError(message);
+      onError?.(message);
+    };
+
+    /** Restart once on a stall or an ended track, then give up with that reason. */
+    const restartOr = (reason: 'Timeout' | 'Ended') => {
+      if (cancelled) return;
+      console.warn('[camera]', reason === 'Timeout' ? 'no picture' : 'track ended');
+      stopStream();
+      setReady(false);
+      const used = reason === 'Timeout' ? stallRestarts++ : endedRestarts++;
+      if (used >= 1) {
+        fail(reason);
+        return;
+      }
+      setNotice(reason === 'Timeout' ? 'Restarting camera…' : 'Camera stopped — restarting…');
+      void open();
+    };
+
+    const acquire = async (stale: () => boolean): Promise<MediaStream> => {
+      let lastErr: unknown;
+      for (let i = 0; i <= BUSY_RETRY_MS.length; i++) {
+        try {
+          return await navigator.mediaDevices.getUserMedia({ video: HD_VIDEO });
+        } catch (err) {
+          lastErr = err;
+          const name = cameraErrorName(err);
+          if (!isTransientCameraError(name) || i === BUSY_RETRY_MS.length || stale()) break;
+          console.warn('[camera] busy, retrying:', name);
+          setNotice('Camera busy — retrying…');
+          await wait(BUSY_RETRY_MS[i]);
+          if (stale()) throw err;
+        }
+      }
+      if (!stale() && shouldTryPlainConstraints(cameraErrorName(lastErr))) {
+        return navigator.mediaDevices.getUserMedia({ video: true });
+      }
+      throw lastErr;
+    };
+
+    const open = async () => {
+      const myRun = ++run;
+      const stale = () => cancelled || myRun !== run;
+
+      if (!navigator.mediaDevices?.getUserMedia) {
+        fail('NoMediaDevices');
+        return;
+      }
+
+      // Time getUserMedia out only when nobody is deciding on a permission prompt.
+      let granted = false;
+      try {
+        const p = await navigator.permissions?.query({ name: 'camera' as PermissionName });
+        granted = p?.state === 'granted';
+      } catch {
+        // Firefox / older browsers do not know 'camera': no time limit then.
+      }
+      if (stale()) return;
+      const gumTimer = granted
+        ? later(GUM_TIMEOUT_MS, () => {
+            if (!stale()) restartOr('Timeout');
+          })
+        : undefined;
+
+      let s: MediaStream;
+      try {
+        s = await acquire(stale);
+      } catch (err) {
+        clear(gumTimer);
+        if (!stale()) fail(cameraErrorName(err), err);
+        return;
+      }
+      clear(gumTimer);
+      if (stale()) {
+        s.getTracks().forEach((t) => t.stop());
+        return;
+      }
+
+      stream = s;
+      streamRef.current = s;
+      setNotice(null);
+      s.getVideoTracks().forEach((t) => {
+        t.onended = () => {
+          if (!stale()) restartOr('Ended');
+        };
+      });
+      if (!video) return;
+      video.srcObject = s;
+
+      const frameTimer = later(FIRST_FRAME_MS, () => {
+        if (!stale()) restartOr('Timeout');
+      });
+      // Wait for a picture with a size: until then videoWidth is 0, and capturing
+      // silently produces a black frame at the fallback dimensions.
+      const waitForSize = () => {
+        if (stale()) return;
+        if (video.videoWidth > 0) {
+          clear(frameTimer);
+          setNotice(null);
+          setReady(true);
+        } else {
+          later(100, waitForSize);
+        }
+      };
+      const onMeta = () => {
+        detachMeta?.();
+        detachMeta = null;
+        if (stale()) return;
+        void video.play().catch(() => undefined);
+        waitForSize();
+      };
+      video.addEventListener('loadedmetadata', onMeta);
+      detachMeta = () => video.removeEventListener('loadedmetadata', onMeta);
+      // The event may already have fired before the listener went on.
+      if (video.readyState >= 1) onMeta();
+    };
+
+    void open();
+
+    return () => {
+      cancelled = true;
+      timers.forEach((t) => clearTimeout(t));
+      timers.clear();
+      stopStream();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoStart, attempt]);
@@ -396,7 +537,7 @@ export function WebcamCapture({
               fontSize: 13,
             }}
           >
-            Starting camera…
+            {notice ?? 'Starting camera…'}
           </div>
         )}
 

@@ -13,7 +13,6 @@ export function FaceStage({
   exhausted,
   onBack,
   onCapture,
-  onError,
   onRetry,
 }: {
   email: string;
@@ -23,7 +22,6 @@ export function FaceStage({
   exhausted: boolean;
   onBack: () => void;
   onCapture: (blob: Blob, metrics?: FrameMetrics) => void;
-  onError: (message: string) => void;
   onRetry: () => void;
 }) {
   return (
@@ -48,7 +46,6 @@ export function FaceStage({
       */}
       <WebcamCapture
         onCapture={onCapture}
-        onError={onError}
         label="Scan Face & Sign In"
         mode="auto"
         pose="any"
