@@ -203,6 +203,7 @@ export function QbRulesSection({ companyId, canEdit }: { companyId: number; canE
           row={describing.row}
           rule={describing.rule}
           names={options.data?.names ?? []}
+          options={editable ? (options.data ?? null) : null}
           primaryName={rows.find((r) => r.nameId === describing.row.nameId && r.primary)?.name}
           onClose={() => setDescribing(null)}
         />

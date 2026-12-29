@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { QbNameFields, QbRule } from '@/api/quickbooksBooks';
-import { fieldText, ruleColumns } from './qb-rule-columns';
+import { fieldText, ruleColumns, shownFields } from './qb-rule-columns';
 
 const fields = (over: Partial<QbNameFields> = {}): QbNameFields => ({
   class: null,
@@ -29,5 +29,15 @@ describe('ruleColumns (request #60)', () => {
     expect(fieldText({ value: 'Montreal', others: 0 })).toEqual({ main: 'Montreal', more: null });
     expect(fieldText({ value: 'Montreal', others: 1 })?.more).toBe('+1 other');
     expect(fieldText(null)).toBeNull();
+  });
+});
+
+describe('shownFields (request #78)', () => {
+  it('shows the name\'s own value, and how many are not changed yet', () => {
+    const f = fields({ class: { value: 'Project 26', others: 2 } });
+    const set = { class: { id: '5', name: 'Equipment' }, taxCode: null, location: null, custom: [] };
+    expect(shownFields({ fields: f, setFields: set }).class).toEqual({ value: 'Equipment', others: 2 });
+    expect(shownFields({ fields: fields(), setFields: set }).class).toEqual({ value: 'Equipment', others: 0 });
+    expect(shownFields({ fields: f, setFields: null })).toBe(f);
   });
 });

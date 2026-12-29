@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react';
 import { Loader2, Paperclip, Receipt } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import type { QbLive } from '@/api/quickbooksReceipts';
+import type { QbFile, QbLive } from '@/api/quickbooksReceipts';
 import { useAttachQbFiles } from '@/hooks/quickbooks-books/useAttachQbFiles';
 import { QbFileTile } from './QbFileTile';
+import { QbRemoveFileDialog } from './QbRemoveFileDialog';
 import { QbReceiptDialog } from './QbReceiptDialog';
 
 /** Request #69: the files on a transaction, seen and added without opening QuickBooks. */
@@ -22,6 +23,7 @@ export function QbAttachments({
   const attach = useAttachQbFiles(companyId, transactionId);
   const input = useRef<HTMLInputElement>(null);
   const [receipt, setReceipt] = useState(false);
+  const [removing, setRemoving] = useState<QbFile | null>(null);
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
@@ -77,7 +79,12 @@ export function QbAttachments({
         <div className="flex flex-wrap gap-2">
           {live.files.map((f) => (
             <div key={f.key} className="flex w-32 flex-col gap-1">
-              <QbFileTile companyId={companyId} transactionId={transactionId} file={f} />
+              <QbFileTile
+                companyId={companyId}
+                transactionId={transactionId}
+                file={f}
+                onRemove={canEdit ? () => setRemoving(f) : undefined}
+              />
               {f.note && <span className="text-xs break-words text-muted-foreground">{f.note}</span>}
               {f.error && (
                 <span className="text-xs break-words text-destructive">
@@ -89,6 +96,14 @@ export function QbAttachments({
         </div>
       ) : (
         !live.filesError && <p className="text-sm text-muted-foreground">No attachments.</p>
+      )}
+      {removing && (
+        <QbRemoveFileDialog
+          companyId={companyId}
+          transactionId={transactionId}
+          file={removing}
+          onClose={() => setRemoving(null)}
+        />
       )}
       {receipt && live.receipt && (
         <QbReceiptDialog

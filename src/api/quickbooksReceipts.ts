@@ -19,6 +19,14 @@ export interface QbFile {
   error: string | null;
 }
 
+/** Request #75: a file with the transaction it is on. */
+export interface QbNameFile extends QbFile {
+  transaction: { id: number; date: string | null; description: string; amount: number };
+}
+
+/** Whose files: a row of the Rules tab, or one transaction. */
+export type QbFilesOf = { nameId: number; subNameId: number | null } | { transactionId: number };
+
 export interface QbLive {
   files: QbFile[];
   filesError: string | null;
@@ -74,6 +82,8 @@ export interface QbReceipt {
     deleted: boolean;
   } | null;
   attached: boolean;
+  /** Staff took its file off the transaction. */
+  fileRemoved: boolean;
   attachError: string | null;
   file: {
     uploadId: number;
@@ -167,6 +177,24 @@ export const attachQbFiles = (companyId: number, id: number, files: readonly Fil
     url: `${base(companyId)}/transactions/${id}/attachments`,
     data: filesForm(files),
     errorMessage: 'QuickBooks did not take the file',
+  });
+
+export const fetchQbFiles = (companyId: number, of: QbFilesOf) =>
+  http<QbNameFile[]>({
+    url: `${base(companyId)}/transactions/files`,
+    params:
+      'transactionId' in of
+        ? { transactionId: of.transactionId }
+        : { nameId: of.nameId, ...(of.subNameId ? { subNameId: of.subNameId } : {}) },
+    errorMessage: 'The attachments could not be loaded',
+  });
+
+/** Off the transaction, here and in QuickBooks. */
+export const removeQbFile = (companyId: number, transactionId: number, key: string) =>
+  http<void>({
+    method: 'DELETE',
+    url: `${base(companyId)}/transactions/${transactionId}/attachments/${key}`,
+    errorMessage: 'The file could not be removed',
   });
 
 /** The bytes: ours from Cloudflare, else QuickBooks' own. */

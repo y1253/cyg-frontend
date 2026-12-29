@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronDown, ChevronRight, Loader2, Paperclip } from 'lucide-react';
+import { ChevronDown, ChevronRight, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/dialog';
 import type { QbOptions, QbRule, QbTransaction } from '@/api/quickbooksBooks';
 import { useQbTransactions } from '@/hooks/quickbooks-books/useQbTransactions';
+import { QbFileCount } from './QbFileCount';
 import { QbSplitDialog } from './QbSplitDialog';
 import { QbTransactionDetails } from './QbTransactionDetails';
 import { QbTransactionDialog } from './QbTransactionDialog';
@@ -65,39 +66,43 @@ export function QbNameTransactionsDialog({
               const Chevron = isShown ? ChevronDown : ChevronRight;
               return (
                 <li key={t.id} className="text-sm">
-                  <button
-                    type="button"
-                    aria-expanded={isShown}
-                    className="flex w-full items-start gap-2 px-3 py-2 text-left hover:bg-muted/50"
-                    onClick={() => setShown(isShown ? null : t.id)}
-                  >
-                    <Chevron className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                    <div className="min-w-0 flex-1">
-                      <p className="break-words">{t.description}</p>
-                      <p className="text-xs break-words text-muted-foreground">
-                        {t.date && new Date(`${t.date}T00:00:00`).toLocaleDateString()} ·{' '}
-                        {t.parts.length ? 'Several categories' : t.category}
-                        {t.account && ` · ${t.account}`}
-                      </p>
-                      {t.qbo.error && (
-                        <p className="text-xs break-words text-destructive">{t.qbo.error}</p>
-                      )}
-                    </div>
-                    <div className="flex shrink-0 flex-col items-end gap-0.5">
-                      <span className="flex items-center gap-1 tabular-nums">
-                        {t.attachmentId && (
-                          <Paperclip
-                            className="size-3.5 text-muted-foreground"
-                            aria-label="Has a receipt"
-                          />
+                  <div className="flex items-start pr-3 hover:bg-muted/50">
+                    <button
+                      type="button"
+                      aria-expanded={isShown}
+                      className="flex min-w-0 flex-1 items-start gap-2 py-2 pr-2 pl-3 text-left"
+                      onClick={() => setShown(isShown ? null : t.id)}
+                    >
+                      <Chevron className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                      <div className="min-w-0 flex-1">
+                        <p className="break-words">{t.description}</p>
+                        <p className="text-xs break-words text-muted-foreground">
+                          {t.date && new Date(`${t.date}T00:00:00`).toLocaleDateString()} ·{' '}
+                          {t.parts.length ? 'Several categories' : t.category}
+                          {t.account && ` · ${t.account}`}
+                        </p>
+                        {t.qbo.error && (
+                          <p className="text-xs break-words text-destructive">{t.qbo.error}</p>
                         )}
-                        {money(t.amount)}
-                      </span>
-                      {!t.qbo.id && (
-                        <span className="text-xs text-muted-foreground">Not in QuickBooks yet</span>
-                      )}
-                    </div>
-                  </button>
+                      </div>
+                      <div className="flex shrink-0 flex-col items-end gap-0.5">
+                        <span className="tabular-nums">{money(t.amount)}</span>
+                        {!t.qbo.id && (
+                          <span className="text-xs text-muted-foreground">Not in QuickBooks yet</span>
+                        )}
+                      </div>
+                    </button>
+                    {/* As wide with no files, so the amounts stay in line. */}
+                    <span className="flex w-10 shrink-0 justify-end py-2">
+                      <QbFileCount
+                        companyId={companyId}
+                        count={t.files}
+                        of={{ transactionId: t.id }}
+                        title={t.description}
+                        canEdit={!!options}
+                      />
+                    </span>
+                  </div>
                   {isShown && (
                     <div className="px-3 pb-3">
                       <QbTransactionDetails

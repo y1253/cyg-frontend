@@ -14,8 +14,13 @@ import { Label } from '@/components/ui/label';
 import type { QbOptions, QbRule } from '@/api/quickbooksBooks';
 import { useEditQbName } from '@/hooks/quickbooks-books/useEditQbName';
 import { QbCategorySelect } from './QbCategorySelect';
+import { QbFieldsInputs } from './QbFieldsInputs';
+import { fieldEdits, fieldStateOf, fieldsChanged } from './qb-field-state';
 
-/** Renames a QuickBooks name, or moves everything under it to another category. */
+/**
+ * Renames a QuickBooks name, moves everything under it to another category, or gives it other
+ * custom fields (request #78: one value of each, like its category).
+ */
 export function QbNameDialog({
   companyId,
   row,
@@ -33,29 +38,35 @@ export function QbNameDialog({
   const [name, setName] = useState(row.name);
   const [category, setCategory] = useState(row.category || null);
   const hasCategory = !row.isMix;
+  const fieldsWere = fieldStateOf(row, options);
+  const [fields, setFields] = useState(fieldsWere);
   const nameChanged = !!name.trim() && name.trim() !== row.name;
   const categoryChanged = hasCategory && !!category && category !== row.category;
+  const fieldsTouched = hasCategory && fieldsChanged(fieldsWere, fields);
+  // A split business's old name takes custom fields only with a category of its own.
+  const fieldsAllowed = hasCategory && !(row.leftover && !category);
   return (
     <Dialog open onOpenChange={(o) => !o && !edit.isPending && onClose()}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Edit {row.name}</DialogTitle>
           <DialogDescription>
-            QuickBooks is changed at once: the name itself, and the category of the transactions
-            under it.
+            QuickBooks is changed at once: the name itself, and the category and custom fields of
+            the transactions under it. A name has one value of each.
           </DialogDescription>
         </DialogHeader>
         <form
           className="flex flex-col gap-4"
           onSubmit={(e) => {
             e.preventDefault();
-            if (!nameChanged && !categoryChanged) return onClose();
+            if (!nameChanged && !categoryChanged && !fieldsTouched) return onClose();
             edit.mutate(
               {
                 row,
                 edit: {
                   ...(nameChanged ? { name: name.trim() } : {}),
                   ...(categoryChanged ? { category: category! } : {}),
+                  ...(fieldsTouched && fieldsAllowed ? fieldEdits(fields, options) : {}),
                 },
               },
               { onSuccess: onClose },
@@ -90,6 +101,24 @@ export function QbNameDialog({
                 <p className="text-xs text-muted-foreground">
                   Its transactions move to this category in QuickBooks, except those edited one by
                   one, split, or with products{depositsHeld ? ', and deposits' : ''}.
+                </p>
+              )}
+            </div>
+          )}
+          {fieldsAllowed && (
+            <div className="flex flex-col gap-2 rounded-md border p-3">
+              <p className="text-sm font-medium">Custom fields</p>
+              <QbFieldsInputs
+                idPrefix="qb-name-fields"
+                options={options}
+                value={fields}
+                onChange={setFields}
+              />
+              {fieldsTouched && row.count > 0 && (
+                <p className="text-xs text-muted-foreground">
+                  Its transactions get these in QuickBooks, except those edited one by one, split,
+                  or with products{depositsHeld ? ', and deposits' : ''}. If another of its names
+                  already has this category with these fields, they join it.
                 </p>
               )}
             </div>

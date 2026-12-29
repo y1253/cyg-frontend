@@ -33,7 +33,13 @@ export function QbReceiptView({
   ];
   return (
     <div className="grid gap-4 md:grid-cols-2">
-      <QbReceiptPicture companyId={companyId} file={r.file} />
+      {r.fileRemoved ? (
+        <p className="rounded-md border bg-muted/40 p-4 text-sm text-muted-foreground">
+          Its file was removed from the transaction.
+        </p>
+      ) : (
+        <QbReceiptPicture companyId={companyId} file={r.file} />
+      )}
       <div className="flex min-w-0 flex-col gap-3">
         {r.reason && <p className="text-sm break-words text-amber-700">{r.reason}</p>}
         {r.attachError && (

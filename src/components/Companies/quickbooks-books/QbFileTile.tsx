@@ -1,4 +1,4 @@
-import { Download, FileText, ImageIcon, Loader2 } from 'lucide-react';
+import { Download, FileText, ImageIcon, Loader2, Trash2 } from 'lucide-react';
 import { useAttachmentViewer } from '@/components/Companies/AttachmentViewerContext';
 import { resolveKind } from '@/components/Companies/attachment-kind';
 import type { QbFile } from '@/api/quickbooksReceipts';
@@ -9,10 +9,13 @@ export function QbFileTile({
   companyId,
   transactionId,
   file,
+  onRemove,
 }: {
   companyId: number;
   transactionId?: number;
   file: Pick<QbFile, 'uploadId' | 'attachableId' | 'filename' | 'mimeType'>;
+  /** Management: takes it off the transaction. */
+  onRemove?: () => void;
 }) {
   const { url, error } = useQbFileUrl(companyId, file, transactionId);
   const { open } = useAttachmentViewer();
@@ -61,6 +64,17 @@ export function QbFileTile({
           >
             <Download className="size-3.5" />
           </a>
+        )}
+        {onRemove && (
+          <button
+            type="button"
+            title={`Remove ${file.filename}`}
+            aria-label={`Remove ${file.filename}`}
+            className="shrink-0 text-muted-foreground hover:text-destructive"
+            onClick={onRemove}
+          >
+            <Trash2 className="size-3.5" />
+          </button>
         )}
       </div>
     </div>

@@ -14,6 +14,7 @@ import { Label } from '@/components/ui/label';
 import type { QbOption, QbOptions, QbTransaction, QbTransactionEdit } from '@/api/quickbooksBooks';
 import { useEditQbTransaction } from '@/hooks/quickbooks-books/useEditQbTransaction';
 import { QbCategorySelect } from './QbCategorySelect';
+import { QbCustomFieldInputs } from './QbCustomFieldInputs';
 import { QbOptionSelect } from './QbOptionSelect';
 
 const idOf = (options: QbOption[], name: string | null) =>
@@ -90,8 +91,8 @@ export function QbTransactionDialog({
         <DialogHeader>
           <DialogTitle>Edit transaction</DialogTitle>
           <DialogDescription>
-            Saved in QuickBooks at once. A name with several categories is one QuickBooks name per
-            category — a new category makes a new one.
+            Saved in QuickBooks at once. A name has one category and one value of each custom field
+            — another one makes a new QuickBooks name for it.
           </DialogDescription>
         </DialogHeader>
         <form
@@ -195,38 +196,14 @@ export function QbTransactionDialog({
               onChange={(taxCodeId) => setRefs((r) => ({ ...r, taxCodeId }))}
             />
           </div>
-          {fieldDefs.length > 0 && (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              {fieldDefs.map((d) => {
-                const values = options.customFields.find((o) => o.id === d.id)?.values ?? [];
-                return (
-                  <div key={d.id} className="flex flex-col gap-1.5">
-                    <Label htmlFor={`qb-field-${d.id}`}>{d.name}</Label>
-                    <Input
-                      id={`qb-field-${d.id}`}
-                      list={values.length ? `qb-field-values-${d.id}` : undefined}
-                      autoComplete="off"
-                      maxLength={255}
-                      value={fields[d.id] ?? ''}
-                      onChange={(e) => setFields((f) => ({ ...f, [d.id]: e.target.value }))}
-                    />
-                    {values.length > 0 && (
-                      <datalist id={`qb-field-values-${d.id}`}>
-                        {values.map((v) => (
-                          <option key={v} value={v} />
-                        ))}
-                      </datalist>
-                    )}
-                    {notSaved.includes(d.name) && (
-                      <p className="text-xs text-destructive">
-                        QuickBooks did not keep this field — change it in QuickBooks.
-                      </p>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
+          <QbCustomFieldInputs
+            idPrefix="qb-field"
+            defs={fieldDefs}
+            options={options}
+            values={fields}
+            onChange={(id, value) => setFields((f) => ({ ...f, [id]: value }))}
+            notSaved={notSaved}
+          />
           {notSaved.length > 0 && (
             <p className="text-sm text-amber-700">
               Everything else was saved in QuickBooks. It did not keep {notSaved.join(', ')}: some

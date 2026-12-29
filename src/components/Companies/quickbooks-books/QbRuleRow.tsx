@@ -7,8 +7,9 @@ import type { QbDescription, QbRule } from '@/api/quickbooksBooks';
 import { useRemoveQbRule } from '@/hooks/quickbooks-books/useRemoveQbRule';
 import { useSetQbPrimary } from '@/hooks/quickbooks-books/useSetQbPrimary';
 import { cn } from '@/lib/utils';
+import { QbFileCount } from './QbFileCount';
 import { QbNameTags } from './QbNameTags';
-import { fieldText, type QbRuleColumn } from './qb-rule-columns';
+import { fieldText, shownFields, type QbRuleColumn } from './qb-rule-columns';
 
 const SHOWN = 4;
 
@@ -91,6 +92,13 @@ export function QbRuleRow({
             'No transactions'
           )}
           {row.last ? `, last ${new Date(`${row.last}T00:00:00`).toLocaleDateString()}` : ''}
+          <QbFileCount
+            companyId={companyId}
+            count={row.files}
+            of={{ nameId: row.nameId, subNameId: row.subNameId }}
+            title={row.name}
+            canEdit={canEdit}
+          />
           {row.leftover && ' · the old name: it has one for each category now'}
         </div>
       </TableCell>
@@ -106,7 +114,7 @@ export function QbRuleRow({
         )}
       </TableCell>
       {fieldColumns.map((c) => {
-        const t = fieldText(row.fields ? c.pick(row.fields) : null);
+        const t = fieldText(row.fields ? c.pick(shownFields(row)) : null);
         return (
           <TableCell key={c.key} className="max-w-40 whitespace-normal">
             {t ? (

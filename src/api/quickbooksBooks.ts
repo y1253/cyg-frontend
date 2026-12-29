@@ -108,6 +108,8 @@ export interface QbTransaction {
   source: string;
   /** Request #70: the uploaded file it was entered from or matched to. */
   attachmentId: number | null;
+  /** Request #74: how many files it has. */
+  files: number;
   /** Why it cannot be changed here; null = it can. */
   locked: string | null;
   qbo: { id: string | null; status: string; error: string | null; syncedAt: string | null };
@@ -145,6 +147,29 @@ export interface QbTransactionEdit {
   customFields?: Array<{ id: string; name?: string; value: string | null }>;
 }
 
+/** Request #78: a name's custom fields — ONE value of each (ids; null = none; absent = leave). */
+export interface QbNameFieldsEdit {
+  classId?: string | null;
+  locationId?: string | null;
+  taxCodeId?: string | null;
+  customFields?: Array<{ id: string; name?: string; value: string | null }>;
+}
+
+/** The custom fields a name has, as saved (one value of each). */
+export interface QbSetFields {
+  class: { id: string | null; name: string } | null;
+  taxCode: { id: string | null; name: string } | null;
+  location: { id: string | null; name: string } | null;
+  custom: Array<{ id: string; name: string; value: string }>;
+}
+
+/** Request #79: what a NEW name made from "Belongs to" is given. */
+export interface QbNewNameSettings extends QbNameFieldsEdit {
+  type: 'Vendor' | 'Customer' | 'Employee';
+  /** Every moved transaction gets it; absent = each keeps its own. */
+  category?: string;
+}
+
 export interface QbRule {
   key: string;
   nameId: number;
@@ -161,11 +186,15 @@ export interface QbRule {
   count: number;
   /** Bank rows filed under it that are not in QuickBooks (yet). */
   waiting: number;
+  /** Request #74: how many files its transactions have. */
+  files: number;
   last: string | null;
   /** The old name of a business that now has one per category, with no category of its own. */
   leftover: boolean;
   /** Request #60: what its transactions carry — the most used value and how many differ. */
   fields: QbNameFields;
+  /** Request #78: its own custom fields, as saved; null = none saved yet. */
+  setFields: QbSetFields | null;
   rules: QbDescription[];
 }
 
@@ -351,7 +380,7 @@ export const fetchQbRules = (companyId: number, offset: number, { q, ...view }: 
 export const editQbName = (
   companyId: number,
   row: Pick<QbRule, 'nameId' | 'subNameId'>,
-  data: { name?: string; category?: string },
+  data: { name?: string; category?: string } & QbNameFieldsEdit,
 ) =>
   http<QbFollowing>({
     method: 'PATCH',
@@ -396,11 +425,16 @@ export const previewQbRuleMove = (companyId: number, ruleId: number, name: strin
     errorMessage: 'The name could not be checked',
   });
 
-export const moveQbRule = (companyId: number, ruleId: number, name: string) =>
+export const moveQbRule = (
+  companyId: number,
+  ruleId: number,
+  name: string,
+  settings?: QbNewNameSettings,
+) =>
   http<QbFollowing>({
     method: 'POST',
     url: `${base(companyId)}/rules/${ruleId}/move`,
-    data: { name },
+    data: { name, ...(settings ? { settings } : {}) },
     errorMessage: 'The description could not be moved',
   });
 

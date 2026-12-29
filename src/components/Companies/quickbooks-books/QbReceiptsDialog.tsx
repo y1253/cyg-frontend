@@ -152,7 +152,7 @@ export function QbReceiptsDialog({ companyId, onClose }: { companyId: number; on
                     {isWorking(r.status) && <Loader2 className="size-3 animate-spin" />}
                     {LABEL[r.status]}
                   </Badge>
-                  {(r.status === 'FAILED' || (r.status === 'POSTED' && !r.attached)) && (
+                  {(r.status === 'FAILED' || (r.status === 'POSTED' && !r.attached && !r.fileRemoved)) && (
                     <span className="flex gap-1">
                       <Button
                         size="sm"

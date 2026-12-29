@@ -1,10 +1,11 @@
 import { Fragment, useState } from 'react';
-import { ChevronDown, ChevronRight, Lock, Paperclip, Pencil, Split } from 'lucide-react';
+import { ChevronDown, ChevronRight, Lock, Pencil, Split } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { TableCell, TableRow } from '@/components/ui/table';
 import type { QbTransaction } from '@/api/quickbooksBooks';
 import { cn } from '@/lib/utils';
+import { QbFileCount } from './QbFileCount';
 import { QbNameTags } from './QbNameTags';
 import { QbStatusCell } from './QbStatusCell';
 import { QbTransactionDetails } from './QbTransactionDetails';
@@ -67,21 +68,22 @@ export function QbTransactionRow({
           >
             <Chevron className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
             <span>
-              <span className="flex items-center gap-1">
-                {day(row.date)}
-                {row.attachmentId && (
-                  <Paperclip
-                    className="size-3.5 text-muted-foreground"
-                    aria-label="Has a receipt"
-                  />
-                )}
-              </span>
+              {day(row.date)}
               <span className="block text-xs text-muted-foreground">
                 {TYPE_NAMES[row.type ?? ''] ?? row.type ?? 'Bank'}
                 {row.docNumber ? ` ${row.docNumber}` : ''}
               </span>
             </span>
           </button>
+          <span className="block pl-4">
+            <QbFileCount
+              companyId={companyId}
+              count={row.files}
+              of={{ transactionId: row.id }}
+              title={row.description}
+              canEdit={canEdit}
+            />
+          </span>
         </TableCell>
         <TableCell className="max-w-52 whitespace-normal">
           {row.name ? (

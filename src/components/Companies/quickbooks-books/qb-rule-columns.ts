@@ -37,3 +37,29 @@ export function fieldText(v: QbFieldValue | null): { main: string; more: string 
   if (!v) return null;
   return { main: v.value, more: v.others ? `+${v.others} other${v.others === 1 ? '' : 's'}` : null };
 }
+
+/**
+ * Request #78: what a row shows — its OWN custom fields where it has them saved (one value of
+ * each), else what its transactions carry. "+N others" stays while some are not changed yet.
+ */
+export function shownFields(row: Pick<QbRule, 'fields' | 'setFields'>): QbNameFields {
+  const f = row.fields;
+  const set = row.setFields;
+  if (!set) return f;
+  const own = (name: string | undefined, had: QbFieldValue | null): QbFieldValue | null => {
+    if (!name) return had;
+    if (!had) return { value: name, others: 0 };
+    return had.value.toLowerCase() === name.toLowerCase()
+      ? had
+      : { value: name, others: Math.max(1, had.others) };
+  };
+  const custom = { ...f.custom };
+  for (const c of set.custom) custom[c.name] = own(c.value, f.custom[c.name] ?? null)!;
+  return {
+    ...f,
+    class: own(set.class?.name, f.class),
+    taxCode: own(set.taxCode?.name, f.taxCode),
+    location: own(set.location?.name, f.location),
+    custom,
+  };
+}
