@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronDown, ChevronRight, Loader2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, Loader2, Paperclip } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -84,7 +84,15 @@ export function QbNameTransactionsDialog({
                       )}
                     </div>
                     <div className="flex shrink-0 flex-col items-end gap-0.5">
-                      <span className="tabular-nums">{money(t.amount)}</span>
+                      <span className="flex items-center gap-1 tabular-nums">
+                        {t.attachmentId && (
+                          <Paperclip
+                            className="size-3.5 text-muted-foreground"
+                            aria-label="Has a receipt"
+                          />
+                        )}
+                        {money(t.amount)}
+                      </span>
                       {!t.qbo.id && (
                         <span className="text-xs text-muted-foreground">Not in QuickBooks yet</span>
                       )}
@@ -93,6 +101,7 @@ export function QbNameTransactionsDialog({
                   {isShown && (
                     <div className="px-3 pb-3">
                       <QbTransactionDetails
+                        companyId={companyId}
                         row={t}
                         canEdit={!!options}
                         onEdit={() => setOpen({ what: 'edit', id: t.id })}

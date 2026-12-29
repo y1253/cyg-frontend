@@ -20,6 +20,7 @@ import { fmtDateTime, fmtPeriod } from '@/components/Customers/customer-format';
 import { formatBytes } from '../message-utils';
 import { FileDateFilter, fileDateRangeLabel } from './FileDateFilter';
 import { FolderTabs } from './FolderTabs';
+import { SendToReceipts } from '../quickbooks-books/SendToReceipts';
 import { StickyCommsBar } from './StickyCommsBar';
 
 /** How a row's bytes are reached. */
@@ -32,6 +33,8 @@ type Opener =
 /** One table row — an upload or a file from a conversation — so a view sorts as one list. */
 interface FileRow {
   key: string;
+  /** '' = never a receipt (a statement). */
+  mimeType: string;
   /** EMAIL / CHAT / WHATSAPP / SMS, or UPLOAD for the customer's cygfinance.com files. */
   origin: FileChannel | 'UPLOAD';
   filename: string;
@@ -111,9 +114,18 @@ function typeOf(mime: string, filename: string): string {
   return 'File';
 }
 
+/** The file as the server fetches it, for "Send to receipts". */
+function sourceOf(open: Opener): ChannelFileSource | null {
+  if (open?.kind === 'channel') return open.source;
+  if (open?.kind === 'upload' && open.fileKind === 'attachments')
+    return { kind: 'company_file', fileKind: 'attachment', id: open.id };
+  return null;
+}
+
 function statementRow(s: CompanyStatementFile): FileRow {
   return {
     key: `s${s.id}`,
+    mimeType: '',
     origin: 'UPLOAD',
     filename: s.filename,
     type: 'Statement',
@@ -130,6 +142,7 @@ function attachmentRow(a: CompanyAttachmentFile): FileRow {
   const amount = t ? Number(t.amount).toLocaleString(undefined, { style: 'currency', currency: 'CAD' }) : '';
   return {
     key: `a${a.id}`,
+    mimeType: a.mimeType,
     origin: 'UPLOAD',
     filename: a.filename,
     type: KIND_LABEL[a.kind] + (a.source === 'SMS' ? ' (texted)' : a.source === 'STATEMENT' ? ' (from statement)' : ''),
@@ -144,6 +157,7 @@ function attachmentRow(a: CompanyAttachmentFile): FileRow {
 function channelRow(f: ChannelFile): FileRow {
   return {
     key: f.key,
+    mimeType: f.mimeType,
     origin: f.channel,
     filename: f.filename,
     type: typeOf(f.mimeType, f.filename),
@@ -538,6 +552,15 @@ export function CompanyFilesPanel({
                                 >
                                   {busy === r.key + 'download' ? <Loader2 className="animate-spin" /> : <Download />}
                                 </Button>
+                                {r.mimeType && sourceOf(r.open) && (
+                                  <SendToReceipts
+                                    iconOnly
+                                    companyId={companyId}
+                                    source={sourceOf(r.open)!}
+                                    mimeType={r.mimeType}
+                                    filename={r.filename}
+                                  />
+                                )}
                               </>
                             ) : null}
                           </td>

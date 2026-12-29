@@ -1,7 +1,9 @@
 import { smsMediaUrl, type SmsMedia } from '@/api/phone';
 import { AttachmentChip } from '@/components/Companies/AttachmentChip';
+import { SendToReceipts } from '@/components/Companies/quickbooks-books/SendToReceipts';
 
 interface SmsAttachmentProps {
+  companyId: number;
   media: SmsMedia;
   messageSid: string;
 }
@@ -18,14 +20,24 @@ interface SmsAttachmentProps {
  * authentication at all, so its URL is a permanent public link to a client's photo.
  */
 export function SmsAttachment({
+  companyId,
   media,
   messageSid,
 }: SmsAttachmentProps) {
   const url = smsMediaUrl(media, messageSid);
   const download = smsMediaUrl(media, messageSid, { download: true });
 
+  const send = (
+    <SendToReceipts
+      companyId={companyId}
+      source={{ kind: 'sms_media', messageSid, mediaSid: media.sid, token: media.token }}
+      mimeType={media.contentType}
+    />
+  );
+
   if (media.contentType.startsWith('image/')) {
     return (
+      <div className="flex flex-col items-start">
       <a href={url} target="_blank" rel="noreferrer" className="block">
         <img
           src={url}
@@ -34,6 +46,8 @@ export function SmsAttachment({
           className="max-h-64 w-auto max-w-full rounded-lg object-contain"
         />
       </a>
+        {send}
+      </div>
     );
   }
   if (media.contentType.startsWith('audio/')) {
@@ -43,12 +57,15 @@ export function SmsAttachment({
     return <video controls src={url} className="max-h-64 max-w-full rounded-lg" />;
   }
   return (
-    <AttachmentChip
-      url={url}
-      downloadUrl={download}
-      mimeType={media.contentType}
-      filename={`attachment${extensionHint(media.contentType)}`}
-    />
+    <div className="flex flex-col items-start">
+      <AttachmentChip
+        url={url}
+        downloadUrl={download}
+        mimeType={media.contentType}
+        filename={`attachment${extensionHint(media.contentType)}`}
+      />
+      {send}
+    </div>
   );
 }
 

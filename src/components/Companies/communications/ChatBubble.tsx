@@ -4,6 +4,7 @@ import type { ChatMessage } from '@/api/gmail';
 import { ANCHOR_RING } from './anchor-style';
 import { chatAttachmentUrl } from '@/api/gmail';
 import { AttachmentPreview } from '../AttachmentPreview';
+import { SendToReceipts } from '../quickbooks-books/SendToReceipts';
 import { Linkified } from '../Linkified';
 import { formatEmailDate } from '../message-utils';
 
@@ -123,13 +124,24 @@ export function ChatBubble({
             <div className={`flex flex-col gap-2 ${m.text ? 'mt-2' : ''}`}>
               {m.attachments.map((att) =>
                 att.resourceName ? (
-                  <AttachmentPreview
-                    key={att.name}
-                    url={chatAttachmentUrl(token ?? '', companyId, att, 'inline')}
-                    downloadUrl={chatAttachmentUrl(token ?? '', companyId, att, 'attachment')}
-                    mimeType={att.contentType}
-                    filename={att.contentName}
-                  />
+                  <div key={att.name} className="flex flex-col items-start">
+                    <AttachmentPreview
+                      url={chatAttachmentUrl(token ?? '', companyId, att, 'inline')}
+                      downloadUrl={chatAttachmentUrl(token ?? '', companyId, att, 'attachment')}
+                      mimeType={att.contentType}
+                      filename={att.contentName}
+                    />
+                    <SendToReceipts
+                      companyId={companyId}
+                      source={{
+                        kind: 'chat_attachment',
+                        resourceName: att.resourceName,
+                        filename: att.contentName,
+                      }}
+                      mimeType={att.contentType}
+                      filename={att.contentName}
+                    />
+                  </div>
                 ) : att.driveFileId ? (
                   <AttachmentPreview
                     key={att.name}

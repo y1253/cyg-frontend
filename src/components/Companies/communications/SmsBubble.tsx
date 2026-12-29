@@ -9,6 +9,7 @@ import { BubbleHoverActions } from './BubbleHoverActions';
 import { PendingSendStatus } from './PendingSendStatus';
 
 interface SmsBubbleProps {
+  companyId: number;
   message: SmsItem;
   dimmed: boolean;
   /**
@@ -34,6 +35,7 @@ interface SmsBubbleProps {
 
 /** One message. Ours on the right, theirs on the left — the universal SMS idiom. */
 export function SmsBubble({
+  companyId,
   message: m,
   dimmed,
   anchorRef,
@@ -79,7 +81,7 @@ export function SmsBubble({
               present only in a thread; the inbox row still shows the count, because
               listing media costs a provider request per message. */}
           {m.media?.map((file) => (
-            <SmsAttachment key={file.sid} media={file} messageSid={m.sid} />
+            <SmsAttachment key={file.sid} companyId={companyId} media={file} messageSid={m.sid} />
           ))}
           {/* A message still uploading has no server media to fetch, so it renders from
               the local file. This is the whole point of the pending row: the picture is

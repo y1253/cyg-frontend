@@ -6,6 +6,7 @@ import {
   type WhatsAppItem,
 } from '@/api/whatsapp';
 import { AttachmentChip } from '@/components/Companies/AttachmentChip';
+import { SendToReceipts } from '@/components/Companies/quickbooks-books/SendToReceipts';
 import { VoiceTranscript } from './VoiceTranscript';
 
 interface WhatsAppBubbleContentProps {
@@ -66,6 +67,14 @@ export function WhatsAppBubbleContent({
               className={m.type === 'sticker' ? 'h-32 w-32 object-contain' : 'max-h-72 rounded-lg'}
             />
           </a>
+          {m.type === 'image' && (
+            <SendToReceipts
+              companyId={companyId}
+              source={{ kind: 'whatsapp_media', messageId: m.messageId }}
+              mimeType={m.mimeType ?? ''}
+              filename={m.filename ?? ''}
+            />
+          )}
           {caption}
         </div>
       ) : (
@@ -93,6 +102,12 @@ export function WhatsAppBubbleContent({
             downloadUrl={whatsappMediaUrl(token, m.messageId, { download: true })}
             mimeType={m.mimeType ?? 'application/octet-stream'}
             filename={m.filename ?? 'Document'}
+          />
+          <SendToReceipts
+            companyId={companyId}
+            source={{ kind: 'whatsapp_media', messageId: m.messageId }}
+            mimeType={m.mimeType ?? ''}
+            filename={m.filename ?? ''}
           />
           {caption}
         </div>

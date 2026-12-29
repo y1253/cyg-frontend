@@ -15,6 +15,7 @@ import { AttachmentPreview } from '../AttachmentPreview';
 import { AttachmentSummary } from './AttachmentSummary';
 import { EmailBodyFrame } from '../EmailBodyFrame';
 import { Linkified } from '../Linkified';
+import { SendToReceipts } from '../quickbooks-books/SendToReceipts';
 import { RecipientDetails } from '../RecipientDetails';
 import { formatEmailDate, formatForwardTime, parseAddressList, senderInitial } from '../message-utils';
 import { injectBaseTarget, rewriteInlineImages } from './email-html';
@@ -299,6 +300,18 @@ export function ThreadMessage({
                       mimeType={att.mimeType}
                       filename={att.filename}
                       size={att.size}
+                    />
+                    <SendToReceipts
+                      companyId={companyId}
+                      source={{
+                        kind: 'email_attachment',
+                        messageId: m.id,
+                        attachmentId: att.attachmentId,
+                        filename: att.filename,
+                        size: att.size,
+                      }}
+                      mimeType={att.mimeType}
+                      filename={att.filename}
                     />
                     <AttachmentSummary
                       companyId={companyId}

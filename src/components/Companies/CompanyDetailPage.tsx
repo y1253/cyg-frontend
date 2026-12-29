@@ -61,7 +61,8 @@ import { CommunicationsTab } from './CommunicationsTab';
 import { CustomerAccountDialog } from './CustomerAccountDialog';
 import { CustomerRulesSection } from './CustomerRulesSection';
 import { QbBankFeedsCard } from './quickbooks-books/QbBankFeedsCard';
-import { QbRulesSection } from './quickbooks-books/QbRulesSection';
+import { QbReceiptButton } from './quickbooks-books/QbReceiptButton';
+import { QbRulesTab } from './quickbooks-books/QbRulesTab';
 import { QbTransactionsSection } from './quickbooks-books/QbTransactionsSection';
 import { DataSourcesCard } from './DataSourcesCard';
 import { InternalCommunicationsTab } from './InternalCommunicationsTab';
@@ -1161,7 +1162,10 @@ export function CompanyDetailPage() {
         {/* ── Rules tab — the customer's own bookkeeping rules (step2) ── */}
         {tab === 'rules' && (
           qbBooks ? (
-            <QbRulesSection companyId={companyId} canEdit={isAdmin} />
+            /* pb-16: the floating buttons never cover the last row. */
+            <div className="pb-16">
+              <QbRulesTab companyId={companyId} canEdit={isAdmin} />
+            </div>
           ) : (
             <CustomerRulesSection companyId={companyId} canEdit={isAdmin} />
           )
@@ -1170,7 +1174,10 @@ export function CompanyDetailPage() {
         {/* ── Bank transactions tab — the customer API's categorised bank rows (step11) ── */}
         {tab === 'bank' && (
           qbBooks ? (
-            <QbTransactionsSection companyId={companyId} canEdit={isAdmin} />
+            /* pb-16: the floating buttons never cover the last row. */
+            <div className="pb-16">
+              <QbTransactionsSection companyId={companyId} canEdit={isAdmin} />
+            </div>
           ) : (
             <BankTransactionsSection companyId={companyId} canEdit={isAdmin} />
           )
@@ -1276,6 +1283,9 @@ export function CompanyDetailPage() {
           })
         }
       />
+
+      {/* Request #70: the company's receipts, beside the bug button. */}
+      {isAdmin && qbBooks && <QbReceiptButton companyId={companyId} />}
 
       {/* Permanent delete confirmation (for archived companies) */}
       <ConfirmDialog

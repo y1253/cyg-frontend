@@ -1,5 +1,5 @@
-import { Fragment } from 'react';
-import { Lock, Pencil, Split } from 'lucide-react';
+import { Fragment, useState } from 'react';
+import { ChevronDown, ChevronRight, Lock, Paperclip, Pencil, Split } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { TableCell, TableRow } from '@/components/ui/table';
@@ -7,6 +7,7 @@ import type { QbTransaction } from '@/api/quickbooksBooks';
 import { cn } from '@/lib/utils';
 import { QbNameTags } from './QbNameTags';
 import { QbStatusCell } from './QbStatusCell';
+import { QbTransactionDetails } from './QbTransactionDetails';
 
 /** Which optional columns the list shows — only those QuickBooks uses. */
 export interface QbColumns {
@@ -50,15 +51,37 @@ export function QbTransactionRow({
   const optional = (['className', 'locationName', 'customerName', 'taxCode'] as const).filter(
     (c) => columns[c],
   );
+  // Request #69: everything QuickBooks has on it, its attachments too.
+  const [shown, setShown] = useState(false);
+  const Chevron = shown ? ChevronDown : ChevronRight;
   return (
     <Fragment>
       <TableRow>
         <TableCell className="whitespace-nowrap">
-          {day(row.date)}
-          <div className="text-xs text-muted-foreground">
-            {TYPE_NAMES[row.type ?? ''] ?? row.type ?? 'Bank'}
-            {row.docNumber ? ` ${row.docNumber}` : ''}
-          </div>
+          <button
+            type="button"
+            aria-expanded={shown}
+            title="All its fields and attachments"
+            className="flex items-start gap-1 text-left"
+            onClick={() => setShown((v) => !v)}
+          >
+            <Chevron className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+            <span>
+              <span className="flex items-center gap-1">
+                {day(row.date)}
+                {row.attachmentId && (
+                  <Paperclip
+                    className="size-3.5 text-muted-foreground"
+                    aria-label="Has a receipt"
+                  />
+                )}
+              </span>
+              <span className="block text-xs text-muted-foreground">
+                {TYPE_NAMES[row.type ?? ''] ?? row.type ?? 'Bank'}
+                {row.docNumber ? ` ${row.docNumber}` : ''}
+              </span>
+            </span>
+          </button>
         </TableCell>
         <TableCell className="max-w-52 whitespace-normal">
           {row.name ? (
@@ -118,6 +141,22 @@ export function QbTransactionRow({
           </TableCell>
         )}
       </TableRow>
+      {shown && (
+        <TableRow className="hover:bg-transparent">
+          <TableCell
+            colSpan={7 + optional.length + (canEdit ? 1 : 0)}
+            className="max-w-0 whitespace-normal"
+          >
+            <QbTransactionDetails
+              companyId={companyId}
+              row={row}
+              canEdit={canEdit}
+              onEdit={onEdit}
+              onSplit={onSplit}
+            />
+          </TableCell>
+        </TableRow>
+      )}
       {row.parts.map((p, i) => (
         <TableRow key={`${row.id}-${i}`} className="bg-muted/30 text-muted-foreground">
           <TableCell />

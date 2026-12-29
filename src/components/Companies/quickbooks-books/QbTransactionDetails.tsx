@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react';
-import { ExternalLink, Lock, Pencil, Split } from 'lucide-react';
+import { ExternalLink, Loader2, Lock, Pencil, Split } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import type { QbTransaction } from '@/api/quickbooksBooks';
+import { useQbLive } from '@/hooks/quickbooks-books/useQbLive';
+import { QbAttachments } from './QbAttachments';
 import { QbNameTags } from './QbNameTags';
 import { qboUrl } from './qbo-url';
 
@@ -18,6 +20,14 @@ const TYPE_NAMES: Record<string, string> = {
   CreditCardPayment: 'Card payment',
 };
 
+const PAYMENT: Record<string, string> = {
+  CreditCard: 'Credit card',
+  Cash: 'Bank account',
+  Check: 'Cheque',
+};
+
+const moment = (iso: string) => new Date(iso).toLocaleString();
+
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="min-w-0">
@@ -29,14 +39,17 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 
 /**
  * Request #62 (2026-12-28): everything QuickBooks has on one transaction, read here — staff at a
- * computer not signed in to QuickBooks see and change it without opening QuickBooks.
+ * computer not signed in to QuickBooks see and change it without opening QuickBooks. Request #69:
+ * its attachments too, and the fields our copy does not keep (read from QuickBooks when opened).
  */
 export function QbTransactionDetails({
+  companyId,
   row,
   canEdit,
   onEdit,
   onSplit,
 }: {
+  companyId: number;
   row: QbTransaction;
   /** Management, with QuickBooks readable. */
   canEdit: boolean;
@@ -44,6 +57,8 @@ export function QbTransactionDetails({
   onSplit: () => void;
 }) {
   const url = qboUrl(row.type, row.qbo.id);
+  const live = useQbLive(companyId, row.id);
+  const more = live.data?.details;
   return (
     <div className="flex flex-col gap-3 rounded-md bg-muted/40 p-3">
       <dl className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3">
@@ -71,9 +86,22 @@ export function QbTransactionDetails({
             {f.value}
           </Field>
         ))}
+        {more?.paymentType && (
+          <Field label="Payment method">{PAYMENT[more.paymentType] ?? more.paymentType}</Field>
+        )}
+        {more?.total != null && (
+          <Field label="Total">
+            {money(more.total)} {more.currency}
+            {more.exchangeRate && more.exchangeRate !== 1 ? ` · rate ${more.exchangeRate}` : ''}
+          </Field>
+        )}
+        {!!more?.tax && <Field label="Sales tax">{money(more.tax)}</Field>}
+        {more?.createdAt && <Field label="Created">{moment(more.createdAt)}</Field>}
+        {more?.updatedAt && <Field label="Last changed">{moment(more.updatedAt)}</Field>}
       </dl>
       <dl className="grid grid-cols-1 gap-2">
         <Field label="Description">{row.description}</Field>
+        {more?.memo && more.memo !== row.description && <Field label="Memo">{more.memo}</Field>}
         {row.bankDescription && <Field label="Bank's description">{row.bankDescription}</Field>}
       </dl>
       {row.parts.length > 0 && (
@@ -90,6 +118,20 @@ export function QbTransactionDetails({
             </div>
           ))}
         </div>
+      )}
+      {live.data ? (
+        <QbAttachments
+          companyId={companyId}
+          transactionId={row.id}
+          live={live.data}
+          canEdit={canEdit && !!row.qbo.id}
+        />
+      ) : live.isError ? (
+        <p className="text-xs text-destructive">{(live.error as Error).message}</p>
+      ) : (
+        <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <Loader2 className="size-3.5 animate-spin" /> Reading the attachments…
+        </span>
       )}
       <div className="flex flex-wrap items-center gap-2">
         {canEdit &&

@@ -38,6 +38,8 @@ export interface QbBooksStatus {
   checking: boolean;
   transactions: number;
   failed: number;
+  /** Receipts that wait for staff. */
+  receipts: number;
   /** Changes to deposits already in QuickBooks are switched off on the server. */
   depositsHeld: boolean;
   run: QbRun | null;
@@ -104,6 +106,8 @@ export interface QbTransaction {
   taxCode: string | null;
   customFields: Array<{ id: string; name: string; value: string }> | null;
   source: string;
+  /** Request #70: the uploaded file it was entered from or matched to. */
+  attachmentId: number | null;
   /** Why it cannot be changed here; null = it can. */
   locked: string | null;
   qbo: { id: string | null; status: string; error: string | null; syncedAt: string | null };

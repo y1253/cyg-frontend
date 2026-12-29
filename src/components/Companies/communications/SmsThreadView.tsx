@@ -526,6 +526,7 @@ export function SmsThreadView({
             )}
             {messages.map((m) => (
               <SmsBubble
+                companyId={companyId}
                 key={m.id}
                 message={m}
                 dimmed={isFuture(m)}

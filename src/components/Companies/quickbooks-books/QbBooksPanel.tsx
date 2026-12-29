@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/dialog';
 import { useQbStatus } from '@/hooks/quickbooks-books/useQbStatus';
 import { useTurnOffQb } from '@/hooks/quickbooks-books/useTurnOffQb';
+import { QbReceiptAccount } from './QbReceiptAccount';
 import { QbSyncButton } from './QbSyncButton';
 import { QbTransferResultView } from './QbTransferResultView';
 import { QbTurnOnDialog } from './QbTurnOnDialog';
@@ -83,7 +84,10 @@ export function QbBooksPanel({
       )}
       {turningOn?.result && <QbTransferResultView result={turningOn.result} />}
       {s?.on && canConnect && !turningOn?.running && (
-        <QbSyncButton companyId={companyId} status={s} />
+        <>
+          <QbSyncButton companyId={companyId} status={s} />
+          <QbReceiptAccount companyId={companyId} />
+        </>
       )}
 
       <QbTurnOnDialog
