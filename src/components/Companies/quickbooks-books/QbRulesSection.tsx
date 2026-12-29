@@ -8,6 +8,7 @@ import type {
   QbNameFilter,
   QbRule,
   QbRuleSort,
+  QbRuleView,
   QbSort,
 } from '@/api/quickbooksBooks';
 import { usePointerDrag } from '@/lib/pointer-drag';
@@ -34,7 +35,7 @@ export function QbRulesSection({ companyId, canEdit }: { companyId: number; canE
   const [search, setSearch] = useState('');
   const q = useDebounced(search.trim(), 300);
   const status = useQbStatus(companyId).data;
-  const [names, setNames] = useState<QbNameFilter>({ active: 'yes' });
+  const [names, setNames] = useState<QbNameFilter & Pick<QbRuleView, 'used'>>({ active: 'yes' });
   const [sort, setSort] = useState<QbSort<QbRuleSort>>({ sort: 'name', dir: 'asc' });
   const rules = useQbRules(companyId, { ...(q ? { q } : {}), ...names, ...sort });
   const options = useQbOptions(companyId, canEdit);
@@ -83,7 +84,7 @@ export function QbRulesSection({ companyId, canEdit }: { companyId: number; canE
           </span>
         )}
       </div>
-      <QbNameFilters value={names} onChange={setNames} />
+      <QbNameFilters usage value={names} onChange={setNames} />
       <QbMergeResultNote result={status?.merge ?? null} />
       {ghost}
       {options.isError && (

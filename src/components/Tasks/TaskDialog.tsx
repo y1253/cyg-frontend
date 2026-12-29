@@ -98,7 +98,7 @@ export function TaskDialog({ open, onOpenChange, task }: Props) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{isEdit ? 'Edit Task' : 'New Task'}</DialogTitle>
         </DialogHeader>
@@ -123,7 +123,7 @@ export function TaskDialog({ open, onOpenChange, task }: Props) {
               onChange={e => setDescription(e.target.value)}
               placeholder="Optional notes or instructions…"
               rows={3}
-              className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring resize-none"
+              className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring resize-y field-sizing-content min-h-24 max-h-[60vh]"
             />
             <DictateButton
               onText={(text) =>

@@ -179,6 +179,8 @@ export interface QbTransactionView extends QbNameFilter, Partial<QbSort<QbTransa
 }
 export interface QbRuleView extends QbNameFilter, Partial<QbSort<QbRuleSort>> {
   q?: string;
+  /** With transactions or without — filtered on the server, before paging. */
+  used?: 'yes' | 'no';
 }
 
 export interface QbBankAccount {

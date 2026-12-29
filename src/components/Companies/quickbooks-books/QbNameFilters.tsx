@@ -1,5 +1,5 @@
 import { Button } from '@/components/ui/button';
-import type { QbNameFilter } from '@/api/quickbooksBooks';
+import type { QbNameFilter, QbRuleView } from '@/api/quickbooksBooks';
 
 const TYPES: Array<{ key: QbNameFilter['type']; label: string }> = [
   { key: undefined, label: 'All' },
@@ -12,6 +12,11 @@ const STATUS: Array<{ key: QbNameFilter['active']; label: string }> = [
   { key: undefined, label: 'Active and inactive' },
   { key: 'yes', label: 'Active names' },
   { key: 'no', label: 'Inactive names' },
+];
+const USAGE: Array<{ key: QbRuleView['used']; label: string }> = [
+  { key: undefined, label: 'All names' },
+  { key: 'yes', label: 'With transactions' },
+  { key: 'no', label: 'No transactions' },
 ];
 
 function Choices<T extends string | undefined>({
@@ -48,11 +53,14 @@ export function QbNameFilters({
   value,
   onChange,
   noName = false,
+  usage = false,
 }: {
-  value: QbNameFilter;
-  onChange: (value: QbNameFilter) => void;
+  value: QbNameFilter & Pick<QbRuleView, 'used'>;
+  onChange: (value: QbNameFilter & Pick<QbRuleView, 'used'>) => void;
   /** Offer "No name" too. */
   noName?: boolean;
+  /** Request #59: with / without transactions (the Rules tab; the server filters). */
+  usage?: boolean;
 }) {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -62,7 +70,7 @@ export function QbNameFilters({
         value={value.type}
         onChange={(type) =>
           // Without a name there is nothing active or inactive.
-          onChange(type === 'none' ? { type } : { ...value, type })
+          onChange(type === 'none' ? { type, used: value.used } : { ...value, type })
         }
       />
       {value.type !== 'none' && (
@@ -71,6 +79,14 @@ export function QbNameFilters({
           choices={STATUS}
           value={value.active}
           onChange={(active) => onChange({ ...value, active })}
+        />
+      )}
+      {usage && (
+        <Choices
+          label="Transactions"
+          choices={USAGE}
+          value={value.used}
+          onChange={(used) => onChange({ ...value, used })}
         />
       )}
     </div>
