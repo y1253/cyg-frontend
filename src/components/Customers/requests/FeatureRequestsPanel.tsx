@@ -4,6 +4,10 @@ import { Lightbulb, ListOrdered } from 'lucide-react';
 import { FEATURE_STATUSES, FEATURE_TYPES, type FeatureStatus, type FeatureType } from '@/api/featureRequests';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { SearchInput } from '@/components/ui/SearchInput';
+import { useDebounced } from '@/hooks/common/useDebounced';
+import { useInfiniteSentinel } from '@/hooks/common/useInfiniteSentinel';
+import { useFeatureRequest } from '@/hooks/feature-requests/useFeatureRequest';
 import { useFeatureRequests } from '@/hooks/feature-requests/useFeatureRequests';
 import { FEATURE_STATUS, FEATURE_TYPE } from './request-labels';
 import { RequestQueuePanel } from './RequestQueuePanel';
@@ -21,11 +25,24 @@ export function FeatureRequestsPanel() {
   const [view, setView] = useState<View>('list');
   const [filter, setFilter] = useState<FeatureStatus | null>(null);
   const [type, setType] = useState<FeatureType | null>(null);
-  const { data = [], isLoading, isError } = useFeatureRequests(filter, type, 'queue');
+  // 2026-12-29: the list loads 20 at a time as it scrolls, so a search by place in the queue
+  // goes to the server (digits only; empty = every request).
+  const [search, setSearch] = useState('');
+  const queueSearch = Number(useDebounced(search, 300)) || null;
+  const pages = useFeatureRequests(filter, type, 'queue', queueSearch);
+  const { isLoading, isError } = pages;
+  const data = pages.data?.pages.flatMap((p) => p.items) ?? [];
+  const sentinel = useInfiniteSentinel<HTMLDivElement>(pages);
   // step11 (2026-12-28): the reply message links `?request=<id>&chat=<linkId>`.
   const [params] = useSearchParams();
   const focusRequest = Number(params.get('request')) || null;
   const focusChat = Number(params.get('chat')) || null;
+  // A linked request not on a loaded page is read by itself and shown on top.
+  const focusLoaded = focusRequest !== null && data.some((r) => r.id === focusRequest);
+  const single = useFeatureRequest(
+    view === 'list' && focusRequest !== null && !isLoading && !focusLoaded ? focusRequest : null,
+  );
+  const extra = !focusLoaded && single.data && single.data.id === focusRequest ? single.data : null;
   return (
     <div className="flex flex-col gap-5">
       <Card className="border-indigo-100">
@@ -84,12 +101,29 @@ export function FeatureRequestsPanel() {
             ))}
           </div>
 
+          <div className="max-w-xs">
+            <SearchInput
+              value={search}
+              onChange={(v) => setSearch(v.replace(/\D/g, ''))}
+              placeholder="Place in queue, e.g. 12"
+            />
+          </div>
+
           {isError && <p className="text-sm text-destructive">Could not load the requests.</p>}
+          {extra && (
+            <ul className="flex flex-col gap-2">
+              <RequestRow request={extra} focused focusChat={focusChat} />
+            </ul>
+          )}
           {isLoading ? (
             <div className="h-24 animate-pulse rounded-xl bg-muted" />
           ) : !data.length ? (
             <p className="rounded-xl border border-dashed border-indigo-200 bg-white/60 px-4 py-6 text-center text-sm text-muted-foreground">
-              {filter || type ? 'No requests match.' : 'No customer has sent a request yet.'}
+              {queueSearch
+                ? `No request is at place #${queueSearch} in the queue${filter || type ? ' with these filters' : ''}.`
+                : filter || type
+                  ? 'No requests match.'
+                  : 'No customer has sent a request yet.'}
             </p>
           ) : (
             <ul className="flex flex-col gap-2">
@@ -102,6 +136,11 @@ export function FeatureRequestsPanel() {
                 />
               ))}
             </ul>
+          )}
+          {/* 2026-12-29: the next page loads as this nears the screen. */}
+          <div ref={sentinel} className="h-px" />
+          {pages.isFetchingNextPage && (
+            <div className="h-16 animate-pulse rounded-xl bg-muted" aria-label="Loading more requests" />
           )}
         </>
       )}

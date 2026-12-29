@@ -157,21 +157,39 @@ export function sessionVideoUrl(token: string, sessionId: number): string {
   return `/api/feature-requests/sessions/${sessionId}/video?token=${encodeURIComponent(token)}`;
 }
 
-export function fetchFeatureRequests(
-  token: string,
-  status?: FeatureStatus,
-  type?: FeatureType,
-  sort?: 'queue',
-): Promise<FeatureRequest[]> {
+/** 2026-12-29: one page of the list (infinite scroll); `nextOffset` null = the last page. */
+export interface FeatureRequestsPage {
+  items: FeatureRequest[];
+  nextOffset: number | null;
+}
+
+export interface FeatureRequestsQuery {
+  status?: FeatureStatus;
+  type?: FeatureType;
+  sort?: 'queue';
+  /** Only the request at this place in the queue (searched on the server). */
+  queue?: number;
+  offset?: number;
+  limit?: number;
+}
+
+export function fetchFeatureRequests(token: string, query: FeatureRequestsQuery = {}): Promise<FeatureRequestsPage> {
   const params = new URLSearchParams();
-  if (status) params.set('status', status);
-  if (type) params.set('type', type);
-  if (sort) params.set('sort', sort);
+  for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== null) params.set(k, String(v));
   const qs = params.size ? `?${params}` : '';
-  return http<FeatureRequest[]>({
+  return http<FeatureRequestsPage>({
     url: `/api/feature-requests${qs}`,
     token,
     errorMessage: 'Failed to load the feature requests',
+  });
+}
+
+/** 2026-12-29: one request — a `?request=<id>` link to a row not on a loaded page. */
+export function fetchFeatureRequest(token: string, id: number): Promise<FeatureRequest> {
+  return http<FeatureRequest>({
+    url: `/api/feature-requests/${id}`,
+    token,
+    errorMessage: 'Failed to load the request',
   });
 }
 
