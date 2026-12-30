@@ -52,6 +52,31 @@ export function QbMergeDialog({
               {p.moves ? `${count(p.moves)} ${p.moves === 1 ? 'moves' : 'move'} to ${p.into}` : 'It has no transactions to move'}
               {p.moves > 0 && p.category ? `, in the category ${p.category}.` : '.'}
             </li>
+            {p.fields.length > 0 && (
+              <li>
+                {p.moves === 1 ? 'It gets' : 'They get'} what {p.into} has:
+                <ul className="list-disc pl-5 text-muted-foreground">
+                  {p.fields.map((f) => (
+                    <li key={f.label} className="break-words">
+                      {f.value ? `${f.label}: ${f.value}` : `no ${f.label} (theirs is taken off)`}
+                    </li>
+                  ))}
+                  {p.keepOwn > 0 && (
+                    <li>
+                      {count(p.keepOwn)} split or with products {p.keepOwn === 1 ? 'keeps' : 'keep'}{' '}
+                      what is on the lines.
+                    </li>
+                  )}
+                </ul>
+              </li>
+            )}
+            {p.keepTax > 0 && (
+              <li>
+                {count(p.keepTax)} {p.keepTax === 1 ? 'keeps its' : 'keep their'} sales tax code:{' '}
+                {p.into} has none, and one is never taken off. The next Sync gives them a name of
+                their own, so set a tax code on {p.into} first if they should stay together.
+              </li>
+            )}
             <li>Its bank descriptions, phone, email and address go along.</li>
             {p.stays.length ? (
               <li>

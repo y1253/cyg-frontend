@@ -1,5 +1,5 @@
 import { useState, type PointerEvent } from 'react';
-import { GripVertical, Pencil, Plus, Star, Users, X } from 'lucide-react';
+import { GripVertical, Pencil, Plus, Power, PowerOff, Star, Users, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { TableCell, TableRow } from '@/components/ui/table';
@@ -13,6 +13,9 @@ import { fieldText, shownFields, type QbRuleColumn } from './qb-rule-columns';
 
 const SHOWN = 4;
 
+const money = (n: number) =>
+  n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
 /** One QuickBooks name with its category and the bank descriptions that give it. */
 export function QbRuleRow({
   companyId,
@@ -22,6 +25,7 @@ export function QbRuleRow({
   over,
   onDragStart,
   onEdit,
+  onActive,
   onDescription,
   onTransactions,
 }: {
@@ -34,6 +38,8 @@ export function QbRuleRow({
   over: 'drop' | 'refused' | null;
   onDragStart: (e: PointerEvent) => void;
   onEdit: () => void;
+  /** Request #64: asks to make it inactive, or active again. */
+  onActive: () => void;
   /** null = add one. */
   onDescription: (rule: QbDescription | null) => void;
   /** Shows what the number counts. */
@@ -43,7 +49,7 @@ export function QbRuleRow({
   const remove = useRemoveQbRule(companyId);
   const [all, setAll] = useState(false);
   const error = primary.error ?? remove.error;
-  // An inactive name is only changed in QuickBooks (user's rule).
+  // An inactive name is made active first.
   const editable = canEdit && row.active;
   return (
     <TableRow
@@ -91,6 +97,15 @@ export function QbRuleRow({
           ) : (
             'No transactions'
           )}
+          {row.count > 0 && (
+            <span
+              className="tabular-nums"
+              title="What its transactions in QuickBooks add up to; minus = money out"
+            >
+              {' · '}
+              {money(row.total)}
+            </span>
+          )}
           {row.last ? `, last ${new Date(`${row.last}T00:00:00`).toLocaleDateString()}` : ''}
           <QbFileCount
             companyId={companyId}
@@ -121,7 +136,9 @@ export function QbRuleRow({
               <span
                 title={
                   t.more
-                    ? `Most of its transactions: ${t.main}; ${t.more.slice(1)} have something else`
+                    ? row.setFields && !row.isMix
+                      ? `This name's own: ${t.main === '—' ? 'none' : t.main}; ${t.more.slice(1)} have something else`
+                      : `Most of its transactions: ${t.main}; ${t.more.slice(1)} have something else`
                     : undefined
                 }
               >
@@ -213,6 +230,17 @@ export function QbRuleRow({
             {editable && (
               <Button size="sm" variant="ghost" title="Edit" onClick={onEdit}>
                 <Pencil className="size-4" />
+              </Button>
+            )}
+            {(row.type === 'Vendor' || row.type === 'Customer') && (
+              <Button
+                size="sm"
+                variant="ghost"
+                title={row.active ? 'Make inactive' : 'Make active'}
+                aria-label={row.active ? 'Make inactive' : 'Make active'}
+                onClick={onActive}
+              >
+                {row.active ? <PowerOff className="size-4" /> : <Power className="size-4" />}
               </Button>
             )}
           </div>

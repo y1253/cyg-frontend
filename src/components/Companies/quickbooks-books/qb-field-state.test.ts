@@ -25,11 +25,11 @@ describe('qb-field-state (request #78)', () => {
       fieldStateOf(
         row({
           fields: {
-            class: { value: 'Project 26', others: 1 },
-            taxCode: { value: 'GST', others: 0 },
+            class: { value: 'Project 26', count: 1, others: 1 },
+            taxCode: { value: 'GST', count: 1, others: 0 },
             location: null,
             customer: null,
-            custom: { Job: { value: 'A', others: 0 } },
+            custom: { Job: { value: 'A', count: 1, others: 0 } },
           },
         }),
         options,

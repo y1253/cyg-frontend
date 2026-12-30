@@ -1,4 +1,4 @@
-import { http } from './client';
+import { http, httpBlob } from './client';
 import type { CategoryType } from './customerNames';
 
 /**
@@ -65,6 +65,12 @@ export interface QbMergePreview {
   category: string | null;
   moves: number;
   stays: Array<{ count: number; why: string }>;
+  /** Request #82: what the moved ones get from the target; `value` null = it is taken off. */
+  fields: Array<{ label: string; value: string | null }>;
+  /** How many keep a sales tax code the target does not have. */
+  keepTax: number;
+  /** How many keep their own fields (split, or with products). */
+  keepOwn: number;
 }
 
 /** Request #67: a description given to another name. */
@@ -184,6 +190,8 @@ export interface QbRule {
   active: boolean;
   /** What is in QuickBooks under it. */
   count: number;
+  /** Request #83: what those add up to (+ = money in). */
+  total: number;
   /** Bank rows filed under it that are not in QuickBooks (yet). */
   waiting: number;
   /** Request #74: how many files its transactions have. */
@@ -200,6 +208,8 @@ export interface QbRule {
 
 export interface QbFieldValue {
   value: string;
+  /** How many transactions carry `value`. */
+  count: number;
   others: number;
 }
 
@@ -233,7 +243,7 @@ export interface QbSort<T extends string> {
   dir: 'asc' | 'desc';
 }
 export type QbTransactionSort = 'date' | 'name' | 'category' | 'amount' | 'account';
-export type QbRuleSort = 'name' | 'category' | 'count';
+export type QbRuleSort = 'name' | 'category' | 'count' | 'total';
 
 export interface QbTransactionView extends QbNameFilter, Partial<QbSort<QbTransactionSort>> {
   q?: string;
@@ -390,6 +400,37 @@ export const editQbName = (
     data,
     errorMessage: 'QuickBooks did not take the change',
   });
+
+/** Request #64: inactive, or active again — in QuickBooks too. */
+export const setQbNameActive = (companyId: number, row: QbNameRef, active: boolean) =>
+  http<void>({
+    method: 'PATCH',
+    url: `${base(companyId)}/names/active`,
+    data: { nameId: row.nameId, ...(row.subNameId ? { subNameId: row.subNameId } : {}), active },
+    errorMessage: 'QuickBooks did not take the change',
+  });
+
+/**
+ * Request #84: the bank account's month a transaction is in, as a PDF in a new tab. The tab opens
+ * BEFORE the wait, so a popup blocker still counts the click.
+ */
+export async function openQbStatement(companyId: number, transactionId: number): Promise<void> {
+  const tab = window.open('', '_blank');
+  if (tab) tab.document.title = 'Bank statement…';
+  try {
+    const blob = await httpBlob({
+      url: `${base(companyId)}/transactions/${transactionId}/statement`,
+      errorMessage: 'The statement could not be made',
+    });
+    const url = URL.createObjectURL(blob);
+    if (tab) tab.location.href = url;
+    else window.location.href = url;
+    setTimeout(() => URL.revokeObjectURL(url), 5 * 60_000);
+  } catch (err) {
+    tab?.close();
+    throw err;
+  }
+}
 
 export const setQbPrimary = (companyId: number, subNameId: number) =>
   http<void>({

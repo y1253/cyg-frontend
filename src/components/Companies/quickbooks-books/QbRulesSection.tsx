@@ -18,6 +18,7 @@ import { useQbRules } from '@/hooks/quickbooks-books/useQbRules';
 import { useQbStatus } from '@/hooks/quickbooks-books/useQbStatus';
 import { QbDescriptionDialog } from './QbDescriptionDialog';
 import { QbMergeDialog } from './QbMergeDialog';
+import { QbNameActiveDialog } from './QbNameActiveDialog';
 import { QbMergeResultNote } from './QbMergeResultNote';
 import { QbNameFilters } from './QbNameFilters';
 import { QbNameTransactionsDialog } from './QbNameTransactionsDialog';
@@ -42,6 +43,7 @@ export function QbRulesSection({ companyId, canEdit }: { companyId: number; canE
   const rules = useQbRules(companyId, { ...(q ? { q } : {}), ...names, ...sort });
   const options = useQbOptions(companyId, canEdit);
   const [editing, setEditing] = useState<QbRule | null>(null);
+  const [switching, setSwitching] = useState<QbRule | null>(null);
   const [showing, setShowing] = useState<QbRule | null>(null);
   /** `rule` null = a new description. */
   const [describing, setDescribing] = useState<{ row: QbRule; rule: QbDescription | null } | null>(
@@ -139,6 +141,7 @@ export function QbRulesSection({ companyId, canEdit }: { companyId: number; canE
                       value={sort}
                       onChange={setSort}
                     />
+                    <QbSortButton by="total" label="Total" value={sort} onChange={setSort} />
                   </div>
                 </TableHead>
                 <QbSortHead by="category" label="Category" value={sort} onChange={setSort} />
@@ -162,6 +165,7 @@ export function QbRulesSection({ companyId, canEdit }: { companyId: number; canE
                   over={drag?.over === r.key ? (refusal ? 'refused' : 'drop') : null}
                   onDragStart={start(r, r.name)}
                   onEdit={() => setEditing(r)}
+                  onActive={() => setSwitching(r)}
                   onTransactions={() => setShowing(r)}
                   onDescription={(rule) => setDescribing({ row: r, rule })}
                 />
@@ -187,6 +191,13 @@ export function QbRulesSection({ companyId, canEdit }: { companyId: number; canE
           options={options.data}
           depositsHeld={status?.depositsHeld ?? true}
           onClose={() => setEditing(null)}
+        />
+      )}
+      {switching && (
+        <QbNameActiveDialog
+          companyId={companyId}
+          row={switching}
+          onClose={() => setSwitching(null)}
         />
       )}
       {showing && (

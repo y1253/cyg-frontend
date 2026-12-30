@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
-import { ExternalLink, Loader2, Lock, Pencil, Split } from 'lucide-react';
+import { ExternalLink, FileText, Loader2, Lock, Pencil, Split } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import type { QbTransaction } from '@/api/quickbooksBooks';
+import { useOpenQbStatement } from '@/hooks/quickbooks-books/useOpenQbStatement';
 import { useQbLive } from '@/hooks/quickbooks-books/useQbLive';
 import { QbAttachments } from './QbAttachments';
 import { QbNameTags } from './QbNameTags';
@@ -25,6 +26,9 @@ const PAYMENT: Record<string, string> = {
   Cash: 'Bank account',
   Check: 'Cheque',
 };
+
+const monthText = (day: string) =>
+  new Date(`${day}T00:00:00`).toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
 
 const moment = (iso: string) => new Date(iso).toLocaleString();
 
@@ -57,6 +61,7 @@ export function QbTransactionDetails({
   onSplit: () => void;
 }) {
   const url = qboUrl(row.type, row.qbo.id);
+  const statement = useOpenQbStatement(companyId);
   const live = useQbLive(companyId, row.id);
   const more = live.data?.details;
   return (
@@ -149,12 +154,32 @@ export function QbTransactionDetails({
               </Button>
             </>
           ))}
+        {statement.isError && (
+          <span className="text-xs text-destructive">{(statement.error as Error).message}</span>
+        )}
+        <span className="ml-auto" />
+        {row.qbo.id && row.date && row.account && (
+          <button
+            type="button"
+            className="inline-flex items-center gap-1 text-xs text-[#2CA01C] hover:underline disabled:opacity-60"
+            title="This bank account's month as a PDF, made from QuickBooks"
+            disabled={statement.isPending}
+            onClick={() => statement.mutate(row.id)}
+          >
+            Bank statement ({monthText(row.date)}){' '}
+            {statement.isPending ? (
+              <Loader2 className="size-3 animate-spin" />
+            ) : (
+              <FileText className="size-3" />
+            )}
+          </button>
+        )}
         {url && (
           <a
             href={url}
             target="_blank"
             rel="noreferrer"
-            className="ml-auto inline-flex items-center gap-1 text-xs text-[#2CA01C] hover:underline"
+            className="inline-flex items-center gap-1 text-xs text-[#2CA01C] hover:underline"
           >
             Open in QuickBooks <ExternalLink className="size-3" />
           </a>

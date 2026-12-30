@@ -32,28 +32,33 @@ export function ruleColumns(rows: readonly QbRule[], customNames: readonly strin
   ];
 }
 
-/** "Montreal", or "Montreal +3 others". */
+/** "Montreal", or "Montreal +3 others"; "—" = the name's own is none, some have one. */
 export function fieldText(v: QbFieldValue | null): { main: string; more: string | null } | null {
   if (!v) return null;
-  return { main: v.value, more: v.others ? `+${v.others} other${v.others === 1 ? '' : 's'}` : null };
+  return { main: v.value || '—', more: v.others ? `+${v.others} other${v.others === 1 ? '' : 's'}` : null };
 }
 
 /**
  * Request #78: what a row shows — its OWN custom fields where it has them saved (one value of
  * each), else what its transactions carry. "+N others" stays while some are not changed yet.
+ * Request #82: a field it has none of says so — another value is never shown as if it were its own. A "-mix" has none by design: it shows what its lines carry.
  */
-export function shownFields(row: Pick<QbRule, 'fields' | 'setFields'>): QbNameFields {
+export function shownFields(
+  row: Pick<QbRule, 'fields' | 'setFields'> & { isMix?: boolean },
+): QbNameFields {
   const f = row.fields;
   const set = row.setFields;
-  if (!set) return f;
+  if (!set || row.isMix) return f;
   const own = (name: string | undefined, had: QbFieldValue | null): QbFieldValue | null => {
-    if (!name) return had;
-    if (!had) return { value: name, others: 0 };
+    if (!name) return had && { value: '', count: 0, others: had.count + had.others };
+    if (!had) return { value: name, count: 0, others: 0 };
     return had.value.toLowerCase() === name.toLowerCase()
       ? had
-      : { value: name, others: Math.max(1, had.others) };
+      : { value: name, count: 0, others: had.count };
   };
-  const custom = { ...f.custom };
+  const custom = Object.fromEntries(
+    Object.entries(f.custom).map(([name, v]) => [name, own(undefined, v)!]),
+  );
   for (const c of set.custom) custom[c.name] = own(c.value, f.custom[c.name] ?? null)!;
   return {
     ...f,
