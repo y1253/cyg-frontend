@@ -78,6 +78,8 @@ export interface QbMergePreview {
   joinSplits: boolean;
   /** Their lines are in other categories: joining loses that split. */
   splitsDiffer: boolean;
+  /** Request #91: closed accounts opened for this and closed again; `balance` null = not read. */
+  closedAccounts?: Array<{ name: string; balance: number | null }>;
 }
 
 /** Request #67: a description given to another name. */

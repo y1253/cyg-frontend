@@ -87,6 +87,20 @@ export function QbMergeDialog({
                 &ldquo;-mix&rdquo; name.
               </li>
             )}
+            {p.closedAccounts?.map((a) => (
+              <li key={a.name} className="break-words">
+                {a.name} is closed in QuickBooks: it is opened, the changes are made, and it is
+                closed again. No amount changes.
+                {a.balance !== 0 && (
+                  <span className="block text-amber-700">
+                    {a.balance === null
+                      ? 'Its balance could not be read. If it is not 0,'
+                      : `It already has a balance of ${a.balance.toFixed(2)}.`}{' '}
+                    QuickBooks may add its own entry when it is closed again.
+                  </span>
+                )}
+              </li>
+            ))}
             <li>Its bank descriptions, phone, email and address go along.</li>
             {p.stays.length ? (
               <li>
