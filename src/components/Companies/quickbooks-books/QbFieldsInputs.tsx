@@ -11,11 +11,14 @@ export function QbFieldsInputs({
   idPrefix,
   options,
   value,
+  keep,
   onChange,
 }: {
   idPrefix: string;
   options: QbOptions;
   value: QbFieldState;
+  /** Request #88: a "-mix" — what "leave it" says for each. */
+  keep?: { classId: string; locationId: string; taxCodeId: string; custom: string };
   onChange: (next: QbFieldState) => void;
 }) {
   return (
@@ -26,6 +29,7 @@ export function QbFieldsInputs({
           label="Class"
           options={options.classes}
           value={value.classId}
+          keep={keep?.classId}
           onChange={(classId) => onChange({ ...value, classId })}
         />
         <QbOptionSelect
@@ -33,6 +37,7 @@ export function QbFieldsInputs({
           label="Location"
           options={options.locations}
           value={value.locationId}
+          keep={keep?.locationId}
           onChange={(locationId) => onChange({ ...value, locationId })}
         />
         <QbOptionSelect
@@ -40,6 +45,8 @@ export function QbFieldsInputs({
           label="Sales tax code"
           options={options.taxCodes}
           value={value.taxCodeId}
+          keep={keep?.taxCodeId}
+          noNone={!!keep}
           onChange={(taxCodeId) => onChange({ ...value, taxCodeId })}
         />
       </div>
@@ -48,6 +55,7 @@ export function QbFieldsInputs({
         defs={options.customFields}
         options={options}
         values={value.custom}
+        placeholder={keep?.custom}
         onChange={(id, v) => onChange({ ...value, custom: { ...value.custom, [id]: v } })}
       />
     </div>

@@ -170,14 +170,14 @@ export function QbTransactionDialog({
               label="Class"
               options={options.classes}
               value={refs.classId}
-              onChange={(classId) => setRefs((r) => ({ ...r, classId }))}
+              onChange={(id) => setRefs((r) => ({ ...r, classId: id ?? null }))}
             />
             <QbOptionSelect
               id="qb-location"
               label="Location"
               options={options.locations}
               value={refs.locationId}
-              onChange={(locationId) => setRefs((r) => ({ ...r, locationId }))}
+              onChange={(id) => setRefs((r) => ({ ...r, locationId: id ?? null }))}
             />
             {row.type === 'Purchase' && (
               <QbOptionSelect
@@ -185,7 +185,7 @@ export function QbTransactionDialog({
                 label="Customer"
                 options={options.customers}
                 value={refs.customerId}
-                onChange={(customerId) => setRefs((r) => ({ ...r, customerId }))}
+                onChange={(id) => setRefs((r) => ({ ...r, customerId: id ?? null }))}
               />
             )}
             <QbOptionSelect
@@ -193,7 +193,7 @@ export function QbTransactionDialog({
               label="Tax code"
               options={options.taxCodes}
               value={refs.taxCodeId}
-              onChange={(taxCodeId) => setRefs((r) => ({ ...r, taxCodeId }))}
+              onChange={(id) => setRefs((r) => ({ ...r, taxCodeId: id ?? null }))}
             />
           </div>
           <QbCustomFieldInputs

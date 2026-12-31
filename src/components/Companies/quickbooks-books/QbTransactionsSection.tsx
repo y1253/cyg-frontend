@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AlertTriangle, Loader2, Plus } from 'lucide-react';
+import { AlertTriangle, Loader2, Plus, RotateCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { SearchInput } from '@/components/ui/SearchInput';
 import { Table, TableBody, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -15,6 +15,8 @@ import { useCreateQbCategory } from '@/hooks/quickbooks-books/useCreateQbCategor
 import { useQbOptions } from '@/hooks/quickbooks-books/useQbOptions';
 import { useQbStatus } from '@/hooks/quickbooks-books/useQbStatus';
 import { useQbTransactions } from '@/hooks/quickbooks-books/useQbTransactions';
+import { useRetryFailedQb } from '@/hooks/quickbooks-books/useRetryFailedQb';
+import { QbAccountNotes } from './QbAccountNotes';
 import { QbNameFilters } from './QbNameFilters';
 import { QbSortHead } from './QbSortHead';
 import { QbSplitDialog } from './QbSplitDialog';
@@ -46,6 +48,7 @@ export function QbTransactionsSection({
     ...names,
     ...sort,
   });
+  const retryAll = useRetryFailedQb(companyId);
   const createCategory = useCreateQbCategory(companyId);
   const options = useQbOptions(companyId, canEdit);
   const [open, setOpen] = useState<{ what: 'edit' | 'split'; row: QbTransaction } | null>(null);
@@ -78,6 +81,18 @@ export function QbTransactionsSection({
             <AlertTriangle className="size-4" /> {status?.failed ?? 0} need attention
           </Button>
         )}
+        {editable && !!status?.failed && (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={retryAll.isPending || !!status.run?.running || !!status.job}
+            title="Every transaction that could not be moved in QuickBooks is tried again"
+            onClick={() => retryAll.mutate(undefined)}
+          >
+            <RotateCw className={retryAll.isPending ? 'size-4 animate-spin' : 'size-4'} /> Try all
+            again
+          </Button>
+        )}
         {txns.isFetching && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
         {!canEdit && status?.checking && (
           <span className="text-xs text-muted-foreground">Checking QuickBooks…</span>
@@ -96,6 +111,10 @@ export function QbTransactionsSection({
           </div>
         )}
       </div>
+      {retryAll.isError && (
+        <p className="text-sm text-destructive">{(retryAll.error as Error).message}</p>
+      )}
+      <QbAccountNotes notes={status?.accountNotes} />
       <QbNameFilters noName value={names} onChange={setNames} />
       {options.isError && (
         <p className="text-sm text-destructive">

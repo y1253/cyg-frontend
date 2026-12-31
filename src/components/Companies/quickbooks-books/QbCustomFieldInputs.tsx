@@ -10,6 +10,7 @@ export function QbCustomFieldInputs({
   values,
   onChange,
   notSaved = [],
+  placeholder,
 }: {
   idPrefix: string;
   defs: ReadonlyArray<{ id: string; name: string }>;
@@ -17,6 +18,7 @@ export function QbCustomFieldInputs({
   values: Record<string, string>;
   onChange: (id: string, value: string) => void;
   notSaved?: readonly string[];
+  placeholder?: string;
 }) {
   if (!defs.length) return null;
   return (
@@ -32,6 +34,7 @@ export function QbCustomFieldInputs({
               list={seen.length ? listId : undefined}
               autoComplete="off"
               maxLength={255}
+              placeholder={placeholder}
               value={values[d.id] ?? ''}
               onChange={(e) => onChange(d.id, e.target.value)}
             />

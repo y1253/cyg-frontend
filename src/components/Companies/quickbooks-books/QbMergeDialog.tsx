@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
   DialogContent,
@@ -26,7 +28,9 @@ export function QbMergeDialog({
   into: QbRule;
   onClose: () => void;
 }) {
-  const preview = useQbMergePreview(companyId, from, into);
+  /** undefined = not touched: the server picks (on for a "-mix", and when no real split is lost). */
+  const [join, setJoin] = useState<boolean>();
+  const preview = useQbMergePreview(companyId, from, into, join);
   const merge = useMergeQbNames(companyId);
   const p = preview.data;
   const error = preview.error ?? merge.error;
@@ -77,10 +81,16 @@ export function QbMergeDialog({
                 their own, so set a tax code on {p.into} first if they should stay together.
               </li>
             )}
+            {p.splits > 0 && !p.joinSplits && from.nameId !== into.nameId && (
+              <li>
+                {count(p.splits)} split into several lines {p.splits === 1 ? 'stays' : 'stay'} in a
+                &ldquo;-mix&rdquo; name.
+              </li>
+            )}
             <li>Its bank descriptions, phone, email and address go along.</li>
             {p.stays.length ? (
               <li>
-                {p.from} stays in QuickBooks, because these cannot be moved:
+                {p.from} stays in QuickBooks, because these stay under it:
                 <ul className="list-disc pl-5 text-muted-foreground">
                   {p.stays.map((s) => (
                     <li key={s.why}>
@@ -97,6 +107,25 @@ export function QbMergeDialog({
             )}
           </ul>
         )}
+        {p && p.splits > 0 && (
+          <label className="flex items-start gap-2 rounded-md border p-3 text-sm">
+            <Checkbox
+              className="mt-0.5"
+              checked={p.joinSplits}
+              disabled={merge.isPending || preview.isFetching}
+              onCheckedChange={(v) => setJoin(v === true)}
+            />
+            <span>
+              Give every line of the {count(p.splits)} that {p.splits === 1 ? 'is' : 'are'} split
+              the category and fields of {p.into}, so {p.splits === 1 ? 'it joins' : 'they join'} it.
+              {p.splitsDiffer && (
+                <span className="block text-amber-700">
+                  Their lines are in different categories now: that split is lost.
+                </span>
+              )}
+            </span>
+          </label>
+        )}
         {error && <p className="text-sm text-destructive">{(error as Error).message}</p>}
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose} disabled={merge.isPending}>
@@ -104,8 +133,10 @@ export function QbMergeDialog({
           </Button>
           <Button
             type="button"
-            disabled={!p || merge.isPending}
-            onClick={() => merge.mutate({ from, into }, { onSuccess: onClose })}
+            disabled={!p || preview.isFetching || merge.isPending}
+            onClick={() =>
+              merge.mutate({ from, into, joinSplits: p!.joinSplits }, { onSuccess: onClose })
+            }
           >
             {merge.isPending && <Loader2 className="size-4 animate-spin" />} Merge
           </Button>

@@ -3,13 +3,14 @@ import { GripVertical, Pencil, Plus, Power, PowerOff, Star, Users, X } from 'luc
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { TableCell, TableRow } from '@/components/ui/table';
-import type { QbDescription, QbRule } from '@/api/quickbooksBooks';
+import type { QbDescription, QbOptions, QbRule } from '@/api/quickbooksBooks';
 import { useRemoveQbRule } from '@/hooks/quickbooks-books/useRemoveQbRule';
 import { useSetQbPrimary } from '@/hooks/quickbooks-books/useSetQbPrimary';
 import { cn } from '@/lib/utils';
 import { QbFileCount } from './QbFileCount';
 import { QbNameTags } from './QbNameTags';
-import { fieldText, shownFields, type QbRuleColumn } from './qb-rule-columns';
+import { QbRulePick } from './QbRulePick';
+import { fieldText, mixText, shownFields, type QbRuleColumn } from './qb-rule-columns';
 
 const SHOWN = 4;
 
@@ -22,6 +23,7 @@ export function QbRuleRow({
   row,
   fieldColumns,
   canEdit,
+  options,
   over,
   onDragStart,
   onEdit,
@@ -34,6 +36,8 @@ export function QbRuleRow({
   /** Request #60: class, tax code, custom fields … as its transactions carry them. */
   fieldColumns: QbRuleColumn[];
   canEdit: boolean;
+  /** Request #88: what a click on a value lets staff pick from. */
+  options: QbOptions | null;
   /** Another name is held above it. */
   over: 'drop' | 'refused' | null;
   onDragStart: (e: PointerEvent) => void;
@@ -51,6 +55,8 @@ export function QbRuleRow({
   const error = primary.error ?? remove.error;
   // An inactive name is made active first.
   const editable = canEdit && row.active;
+  const picks = editable ? options : null;
+  const mixCategory = row.isMix ? mixText(row.categories) : null;
   return (
     <TableRow
       data-drop-key={canEdit ? row.key : undefined}
@@ -118,20 +124,27 @@ export function QbRuleRow({
         </div>
       </TableCell>
       <TableCell>
-        {row.isMix ? (
-          <span className="text-xs text-muted-foreground">Several categories</span>
-        ) : row.category ? (
-          <Badge variant="outline" className="font-normal">
-            {row.category}
-          </Badge>
-        ) : (
-          <span className="text-xs text-muted-foreground">—</span>
-        )}
+        <QbRulePick companyId={companyId} row={row} column="category" options={picks}>
+          {mixCategory?.title ? (
+            <span className="text-xs text-muted-foreground" title={mixCategory.title}>
+              {mixCategory.main}
+            </span>
+          ) : mixCategory || row.category ? (
+            <Badge variant="outline" className="font-normal">
+              {mixCategory?.main ?? row.category}
+            </Badge>
+          ) : (
+            <span className="text-xs text-muted-foreground">—</span>
+          )}
+        </QbRulePick>
       </TableCell>
       {fieldColumns.map((c) => {
-        const t = fieldText(row.fields ? c.pick(shownFields(row)) : null);
+        const value = row.fields ? c.pick(shownFields(row)) : null;
+        const mix = row.isMix ? mixText(value) : null;
+        const t = row.isMix ? mix && { main: mix.main, more: null } : fieldText(value);
         return (
           <TableCell key={c.key} className="max-w-40 whitespace-normal">
+            <QbRulePick companyId={companyId} row={row} column={c.key} options={picks}>
             {t ? (
               <span
                 title={
@@ -139,15 +152,16 @@ export function QbRuleRow({
                     ? row.setFields && !row.isMix
                       ? `This name's own: ${t.main === '—' ? 'none' : t.main}; ${t.more.slice(1)} have something else`
                       : `Most of its transactions: ${t.main}; ${t.more.slice(1)} have something else`
-                    : undefined
+                    : mix?.title
                 }
               >
-                <span className="text-sm">{t.main}</span>
+                <span className={cn('text-sm', mix?.title && 'text-xs text-muted-foreground')}>{t.main}</span>
                 {t.more && <span className="block text-xs text-muted-foreground">{t.more}</span>}
               </span>
             ) : (
               <span className="text-xs text-muted-foreground">—</span>
             )}
+            </QbRulePick>
           </TableCell>
         );
       })}

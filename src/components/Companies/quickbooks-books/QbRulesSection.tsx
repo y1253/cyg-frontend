@@ -19,6 +19,7 @@ import { useQbStatus } from '@/hooks/quickbooks-books/useQbStatus';
 import { QbDescriptionDialog } from './QbDescriptionDialog';
 import { QbMergeDialog } from './QbMergeDialog';
 import { QbNameActiveDialog } from './QbNameActiveDialog';
+import { QbAccountNotes } from './QbAccountNotes';
 import { QbMergeResultNote } from './QbMergeResultNote';
 import { QbNameFilters } from './QbNameFilters';
 import { QbNameTransactionsDialog } from './QbNameTransactionsDialog';
@@ -83,7 +84,8 @@ export function QbRulesSection({ companyId, canEdit }: { companyId: number; canE
         Every name in this company&rsquo;s QuickBooks, and the bank descriptions that give it: a
         transaction with that description always gets that name. The primary only decides for a
         description that several names of one business share.
-        {editable && ' Drag a name onto another by its handle to merge them in QuickBooks.'}
+        {editable &&
+          ' Drag a name onto another by its handle to merge them in QuickBooks. Click a category or a field to change it.'}
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <div className="w-full max-w-sm">
@@ -107,6 +109,7 @@ export function QbRulesSection({ companyId, canEdit }: { companyId: number; canE
       </div>
       <QbNameFilters usage value={names} onChange={setNames} />
       <QbMergeResultNote result={status?.merge ?? null} />
+      <QbAccountNotes notes={status?.accountNotes} />
       {ghost}
       {options.isError && (
         <p className="text-sm text-destructive">
@@ -162,6 +165,7 @@ export function QbRulesSection({ companyId, canEdit }: { companyId: number; canE
                   row={r}
                   fieldColumns={fieldColumns}
                   canEdit={editable}
+                  options={options.data ?? null}
                   over={drag?.over === r.key ? (refusal ? 'refused' : 'drop') : null}
                   onDragStart={start(r, r.name)}
                   onEdit={() => setEditing(r)}

@@ -5,10 +5,11 @@ import type { QbNameFieldsEdit, QbOption, QbOptions, QbRule } from '@/api/quickb
  * tax code, every custom field of the books).
  */
 export interface QbFieldState {
-  classId: string | null;
-  locationId: string | null;
-  taxCodeId: string | null;
-  /** By custom field id; '' = none. */
+  /** undefined = keep what each line has (a "-mix" only, request #88). */
+  classId: string | null | undefined;
+  locationId: string | null | undefined;
+  taxCodeId: string | null | undefined;
+  /** By custom field id; '' = none (on a "-mix": keep). */
   custom: Record<string, string>;
 }
 
@@ -18,6 +19,29 @@ export const EMPTY_FIELD_STATE: QbFieldState = {
   taxCodeId: null,
   custom: {},
 };
+
+/** A "-mix" starts with nothing picked: only what staff pick goes on every line. */
+export const KEEP_FIELD_STATE: QbFieldState = {
+  classId: undefined,
+  locationId: undefined,
+  taxCodeId: undefined,
+  custom: {},
+};
+
+/** Only what staff picked for a "-mix". */
+export function mixEdits(state: QbFieldState, options: QbOptions): QbNameFieldsEdit {
+  const custom = options.customFields.flatMap((d) => {
+    const value = (state.custom[d.id] ?? '').trim();
+    return value ? [{ id: d.id, name: d.name, value }] : [];
+  });
+  return {
+    ...(state.classId !== undefined ? { classId: state.classId } : {}),
+    ...(state.locationId !== undefined ? { locationId: state.locationId } : {}),
+    // A tax code is never taken off.
+    ...(state.taxCodeId ? { taxCodeId: state.taxCodeId } : {}),
+    ...(custom.length ? { customFields: custom } : {}),
+  };
+}
 
 const idOf = (options: QbOption[], name: string | null | undefined) =>
   name ? (options.find((o) => o.name === name)?.id ?? null) : null;
@@ -49,8 +73,8 @@ export function fieldStateOf(row: QbRule, options: QbOptions): QbFieldState {
 /** Every field as staff left it — the server keeps exactly these (one value of each). */
 export function fieldEdits(state: QbFieldState, options: QbOptions): QbNameFieldsEdit {
   const out: QbNameFieldsEdit = {};
-  if (options.classes.length) out.classId = state.classId;
-  if (options.locations.length) out.locationId = state.locationId;
+  if (options.classes.length) out.classId = state.classId ?? null;
+  if (options.locations.length) out.locationId = state.locationId ?? null;
   // A tax code is never taken off: some files refuse a line without one.
   if (options.taxCodes.length && state.taxCodeId) out.taxCodeId = state.taxCodeId;
   const custom = options.customFields.map((d) => ({

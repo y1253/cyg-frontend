@@ -35,15 +35,20 @@ export function QbCategorySelect({
   categories,
   value,
   onChange,
+  defaultOpen = false,
+  onClosed,
 }: {
   companyId: number;
   id?: string;
   categories: QbOptions['categories'];
   value: string | null;
   onChange: (category: string) => void;
+  /** Request #88: opened by a click in a row, which goes back to text when it is closed. */
+  defaultOpen?: boolean;
+  onClosed?: () => void;
 }) {
   const create = useCreateQbCategory(companyId);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const [query, setQuery] = useState('');
   /** The name the new category starts with; null = not adding one. */
   const [adding, setAdding] = useState<string | null>(null);
@@ -60,7 +65,10 @@ export function QbCategorySelect({
       <Combobox
         items={sections}
         open={open}
-        onOpenChange={setOpen}
+        onOpenChange={(o) => {
+          setOpen(o);
+          if (!o) onClosed?.();
+        }}
         inputValue={query}
         onInputValueChange={setQuery}
         value={value}
@@ -108,7 +116,11 @@ export function QbCategorySelect({
           create={create}
           initialName={adding}
           open
-          onOpenChange={(o) => !o && setAdding(null)}
+          onOpenChange={(o) => {
+            if (o) return;
+            setAdding(null);
+            onClosed?.();
+          }}
           onCreated={onChange}
         />
       )}

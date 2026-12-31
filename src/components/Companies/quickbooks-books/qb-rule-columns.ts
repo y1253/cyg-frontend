@@ -38,6 +38,13 @@ export function fieldText(v: QbFieldValue | null): { main: string; more: string 
   return { main: v.value || '—', more: v.others ? `+${v.others} other${v.others === 1 ? '' : 's'}` : null };
 }
 
+/** Request #86: a "-mix"'s column — its one value, or "Several" with what they are. */
+export function mixText(v: QbFieldValue | null): { main: string; title?: string } | null {
+  if (!v) return null;
+  if (!v.others) return v.value ? { main: v.value } : null;
+  return { main: 'Several', title: (v.values ?? [v.value]).map((x) => x || 'none').join(', ') };
+}
+
 /**
  * Request #78: what a row shows — its OWN custom fields where it has them saved (one value of
  * each), else what its transactions carry. "+N others" stays while some are not changed yet.

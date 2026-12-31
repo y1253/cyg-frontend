@@ -31,6 +31,8 @@ export interface QbBooksStatus {
   connected: boolean;
   /** Since when the books are on; null = off. */
   on: string | null;
+  /** Closed accounts opened for a change that did not end as they were. */
+  accountNotes?: string[];
   /** YYYY-MM-DD — the first day brought in. */
   since: string | null;
   lastPulledAt: string | null;
@@ -71,6 +73,11 @@ export interface QbMergePreview {
   keepTax: number;
   /** How many keep their own fields (split, or with products). */
   keepOwn: number;
+  /** Split ones that could join it on every line, and whether they do. */
+  splits: number;
+  joinSplits: boolean;
+  /** Their lines are in other categories: joining loses that split. */
+  splitsDiffer: boolean;
 }
 
 /** Request #67: a description given to another name. */
@@ -183,6 +190,8 @@ export interface QbRule {
   name: string;
   category: string | null;
   isMix: boolean;
+  /** Request #86: what a "-mix"'s lines are filed under; null for an ordinary name. */
+  categories: QbFieldValue | null;
   /** null = it shares its name with no other. */
   primary: boolean | null;
   type: string | null;
@@ -207,10 +216,13 @@ export interface QbRule {
 }
 
 export interface QbFieldValue {
+  /** '' = none. */
   value: string;
   /** How many transactions carry `value`. */
   count: number;
   others: number;
+  /** Every value of a "-mix"; '' = lines with none. */
+  values?: string[];
 }
 
 export interface QbNameFields {
@@ -301,6 +313,8 @@ export interface QbFollowing {
   following: number;
   /** Custom fields QuickBooks did not keep (an edit only). */
   notSaved?: string[];
+  /** Transactions of a "-mix" left as they are, and why (request #88). */
+  skipped?: Array<{ count: number; why: string }>;
 }
 
 const base = (companyId: number) => `/api/companies/${companyId}/quickbooks-books`;
@@ -317,6 +331,10 @@ export const turnOffQb = (companyId: number) =>
 
 export const syncQb = (companyId: number) =>
   http<QbRun>({ method: 'POST', url: `${base(companyId)}/sync`, errorMessage: 'Could not sync from QuickBooks' });
+
+/** Sync, with every transaction that could not be moved tried again. */
+export const retryFailedQb = (companyId: number) =>
+  http<QbRun>({ method: 'POST', url: `${base(companyId)}/retry-failed`, errorMessage: 'Could not try them again' });
 
 export const fetchQbOptions = (companyId: number) =>
   http<QbOptions>({ url: `${base(companyId)}/options`, errorMessage: 'Failed to load the QuickBooks lists' });
@@ -479,28 +497,42 @@ export const moveQbRule = (
     errorMessage: 'The description could not be moved',
   });
 
-const mergeBody = (from: QbNameRef, into: QbNameRef) => {
+const mergeBody = (from: QbNameRef, into: QbNameRef, joinSplits?: boolean) => {
   const ref = (r: QbNameRef) => ({
     nameId: r.nameId,
     ...(r.subNameId ? { subNameId: r.subNameId } : {}),
   });
-  return { from: ref(from), into: ref(into) };
+  return {
+    from: ref(from),
+    into: ref(into),
+    ...(joinSplits === undefined ? {} : { joinSplits }),
+  };
 };
 
-/** What the merge would do; changes nothing. */
-export const previewQbMerge = (companyId: number, from: QbNameRef, into: QbNameRef) =>
+/** What the merge would do; changes nothing. No `joinSplits` = the server's own choice. */
+export const previewQbMerge = (
+  companyId: number,
+  from: QbNameRef,
+  into: QbNameRef,
+  joinSplits?: boolean,
+) =>
   http<QbMergePreview>({
     method: 'POST',
     url: `${base(companyId)}/names/merge/preview`,
-    data: mergeBody(from, into),
+    data: mergeBody(from, into, joinSplits),
     errorMessage: 'The names could not be checked',
   });
 
-export const mergeQbNames = (companyId: number, from: QbNameRef, into: QbNameRef) =>
+export const mergeQbNames = (
+  companyId: number,
+  from: QbNameRef,
+  into: QbNameRef,
+  joinSplits: boolean,
+) =>
   http<QbFollowing>({
     method: 'POST',
     url: `${base(companyId)}/names/merge`,
-    data: mergeBody(from, into),
+    data: mergeBody(from, into, joinSplits),
     errorMessage: 'The names could not be merged',
   });
 
