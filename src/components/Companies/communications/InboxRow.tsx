@@ -76,6 +76,8 @@ export function InboxRow({
   // A WhatsApp smart send still in the queue: not on the server yet, so it can be
   // opened (its conversation) but never selected, marked or completed.
   const queued = item.kind === 'whatsapp' && isPendingId(item.data.id);
+  // The AI handles an owner's conversation: it opens, and nothing on it is marked.
+  const fixed = queued || item.kind === 'support';
 
   return (
     <div
@@ -89,7 +91,7 @@ export function InboxRow({
       ].join(' ')}
       onClick={() => {
         if (!selectionMode) onOpen();
-        else if (!queued) onToggleSelect();
+        else if (!fixed) onToggleSelect();
       }}
     >
       {/* Unread accent bar */}
@@ -99,7 +101,7 @@ export function InboxRow({
         />
       )}
       {/* Selection checkbox */}
-      {selectionMode && !queued && (
+      {selectionMode && !fixed && (
         <div className="mt-1 shrink-0 flex items-center" onClick={(e) => e.stopPropagation()}>
           <Checkbox checked={selected} onCheckedChange={onToggleSelect} />
         </div>
@@ -151,7 +153,7 @@ export function InboxRow({
             {/* Small blue completed-check toggle. Not-complete → opens the confirm
                 popup; already-complete → undoes directly (no confirm). Absent on a
                 queued send, which has nothing on the server to complete. */}
-            {!queued && (
+            {!fixed && (
             <button
               className="shrink-0 flex items-center justify-center w-5 h-5 rounded-full hover:bg-muted/60 transition-colors"
               title={isCompleted ? 'Completed — click to undo' : 'Mark complete'}
@@ -165,6 +167,13 @@ export function InboxRow({
                 className={isCompleted ? 'text-blue-600 fill-blue-100' : 'text-muted-foreground/40'}
               />
             </button>
+            )}
+            {item.kind === 'support' && (
+              <CheckCircle2
+                size={16}
+                aria-label="Handled by the AI"
+                className="mx-0.5 text-blue-600 fill-blue-100"
+              />
             )}
             {showKindBadge && (
               <Badge

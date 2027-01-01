@@ -45,6 +45,8 @@ import { ChatThreadView } from './communications/ChatThreadView';
 import { ConnectAccountPanel } from './communications/ConnectAccountPanel';
 import { EmailThreadView } from './communications/EmailThreadView';
 import { SmsThreadView } from './communications/SmsThreadView';
+import { SupportThreadView } from './communications/SupportThreadView';
+import { useSupportConversations } from '@/hooks/ai-support/useSupportConversations';
 import { WhatsAppThreadView } from './communications/WhatsAppThreadView';
 import { CallDetailView } from './communications/CallDetailView';
 import { ComposeSmsDialog } from './communications/ComposeSmsDialog';
@@ -330,6 +332,9 @@ export function CommunicationsTab({ companyId, isAdmin, assignedToMe, active }: 
     useWhatsAppAccount(companyId);
   const whatsappQuery = useWhatsAppTimeline(companyId, active);
   const { data: whatsappCountData } = useWhatsAppCounts(companyId, active);
+  // What the owner and the AI say to each other: shown, never counted (the AI handles it).
+  const supportQuery = useSupportConversations(companyId, active);
+  const hasSupport = (supportQuery.data?.length ?? 0) > 0;
   const hasWhatsApp =
     !!whatsappAccount || (whatsappQuery.data?.pages?.[0]?.items.length ?? 0) > 0;
 
@@ -356,6 +361,7 @@ export function CommunicationsTab({ companyId, isAdmin, assignedToMe, active }: 
     phoneEnabled: !!supportNumber && !searching,
     whatsappQuery,
     whatsappEnabled: !searching,
+    supportQuery,
     isInboxLike,
     isFilteredFolder,
     selectedLabel,
@@ -887,6 +893,13 @@ export function CommunicationsTab({ companyId, isAdmin, assignedToMe, active }: 
       complete: (id) => markWhatsAppComplete.mutate(id),
       uncomplete: (id) => markWhatsAppUncomplete.mutate(id),
     },
+    // Always read and completed: nothing to mark.
+    support: {
+      read: () => undefined,
+      unread: () => undefined,
+      complete: () => undefined,
+      uncomplete: () => undefined,
+    },
   };
 
   /**
@@ -986,6 +999,9 @@ export function CommunicationsTab({ companyId, isAdmin, assignedToMe, active }: 
         break;
       case 'call':
         setSelected({ kind: 'call', sid: item.data.sid, itemId: item.data.id });
+        break;
+      case 'support':
+        setSelected({ kind: 'support', conversationId: item.data.conversationId });
         break;
     }
   };
@@ -1112,7 +1128,14 @@ export function CommunicationsTab({ companyId, isAdmin, assignedToMe, active }: 
   // WhatsApp counts as "something to show" only once known: while its account query is
   // in flight `hasWhatsApp` is false, and a failed lookup must not wall off the tab.
   const whatsappSettled = whatsappAccount !== undefined || whatsappAccountError;
-  if (!account && !supportNumber && !hasWhatsApp && whatsappSettled) {
+  if (
+    !account &&
+    !supportNumber &&
+    !hasWhatsApp &&
+    !hasSupport &&
+    whatsappSettled &&
+    !supportQuery.isLoading
+  ) {
     return (
       <>
         {ringingBanner}
@@ -1327,6 +1350,20 @@ export function CommunicationsTab({ companyId, isAdmin, assignedToMe, active }: 
           onUncomplete={uncomplete}
         />
         {completeConfirm}
+      </>
+    );
+  }
+
+  if (selected?.kind === 'support') {
+    return (
+      <>
+        {ringingBanner}
+        <SupportThreadView
+          companyId={companyId}
+          conversationId={selected.conversationId}
+          row={supportQuery.data?.find((c) => c.id === selected.conversationId) ?? null}
+          onClose={closeDetail}
+        />
       </>
     );
   }

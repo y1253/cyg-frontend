@@ -173,6 +173,10 @@ export function keysFor(event: RealtimeEvent): unknown[][] {
     // step11 (2026-12-28): also the admins' list when an asker replies in a request's chat.
     case 'feature-requests':
       return [['staff-requests'], ['feature-requests']];
+
+    // The AI answers it, so no badge and no bell moves.
+    case 'ai-support':
+      return perCompany('ai-support-conversations', 'ai-support-messages', 'company-channel-files');
   }
 
   // An unrecognised topic is a NEWER SERVER talking to an older bundle — this is an
@@ -221,6 +225,8 @@ export const RESET_KEYS: unknown[][] = [
   ['internal-unread-count'],
   ['internal-calls'],
   ['internal-call-counts'],
+  ['ai-support-conversations'],
+  ['ai-support-messages'],
   ['quickbooks-books'],
   ['quickbooks-books-options'],
 ];

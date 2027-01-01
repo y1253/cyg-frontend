@@ -17,6 +17,8 @@ export function rowDate(item: UnifiedItem): string {
       return item.data.date;
     case 'chat':
       return item.data.createTime;
+    case 'support':
+      return item.data.lastMessageAt;
     default:
       return item.data.at;
   }

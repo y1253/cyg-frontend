@@ -5,6 +5,7 @@ import { displayName } from '@/components/Companies/message-utils';
 import {
   isAlarmingOutcome,
   KIND_STYLES,
+  supportPeer,
   type UnifiedItem,
 } from '@/components/Companies/communications/types';
 import { draftRecipients, peerLabel } from './inbox-row-utils';
@@ -48,6 +49,8 @@ export function RowTitle({ item, isDraft }: RowTitleProps) {
           {peerLabel(item.data)}
         </>
       );
+    case 'support':
+      return <>{supportPeer(item.data)}</>;
     case 'whatsapp':
       return (
         <>

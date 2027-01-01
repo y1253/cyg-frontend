@@ -6,12 +6,14 @@ import type { useGmailEmails } from '@/hooks/gmail/useGmailEmails';
 import type { useGmailChats } from '@/hooks/gmail/useGmailChats';
 import type { usePhoneTimeline } from '@/hooks/phone/usePhoneTimeline';
 import type { useWhatsAppTimeline } from '@/hooks/whatsapp/useWhatsAppTimeline';
+import type { useSupportConversations } from '@/hooks/ai-support/useSupportConversations';
 import { dedupeById } from '../message-utils';
 import { clampSources } from './inbox-clamp';
 import { freshGuard, guardTripped, nextGuard, type FillGuard } from './fill-guard';
 import {
   getItemTimestamp,
   matchesKindFilter,
+  supportRowId,
   type KindFilter,
   type SourceKind,
   type UnifiedItem,
@@ -21,6 +23,7 @@ type EmailQuery = ReturnType<typeof useGmailEmails>;
 type ChatQuery = ReturnType<typeof useGmailChats>;
 type PhoneQuery = ReturnType<typeof usePhoneTimeline>;
 type WhatsAppQuery = ReturnType<typeof useWhatsAppTimeline>;
+type SupportQuery = ReturnType<typeof useSupportConversations>;
 
 /**
  * One independently-paged stream feeding the merged inbox.
@@ -63,6 +66,7 @@ export function useUnifiedInbox({
   phoneEnabled,
   whatsappQuery,
   whatsappEnabled,
+  supportQuery,
   isInboxLike,
   isFilteredFolder,
   selectedLabel,
@@ -83,6 +87,8 @@ export function useUnifiedInbox({
    * unsearched source would pad every result list with unrelated messages.
    */
   whatsappEnabled: boolean;
+  /** One page; like WhatsApp it is not searched, so it follows `whatsappEnabled`. */
+  supportQuery: SupportQuery;
   isInboxLike: boolean;
   /** UNREAD / UNCOMPLETED — the clamp is relaxed and auto-fill runs. */
   isFilteredFolder: boolean;
@@ -132,6 +138,22 @@ export function useUnifiedInbox({
   const whatsappItems: WhatsAppItem[] = useMemo(
     () => dedupeById((whatsappPages ?? []).flatMap((p) => p.items)),
     [whatsappPages],
+  );
+
+  const supportRows = supportQuery.data;
+  const supportItems: UnifiedItem[] = useMemo(
+    () =>
+      (supportRows ?? []).map((c) => ({
+        kind: 'support',
+        data: {
+          ...c,
+          id: supportRowId(c.id),
+          conversationId: c.id,
+          isRead: true,
+          isCompleted: true,
+        },
+      })),
+    [supportRows],
   );
 
   const emailHasNext = emailQuery.hasNextPage;
@@ -190,6 +212,14 @@ export function useUnifiedInbox({
         fetchNext: () => void whatsappQuery.fetchNextPage(),
         enabled: whatsappEnabled,
       },
+      {
+        kind: 'support',
+        items: whatsappEnabled ? supportItems : [],
+        hasNext: false,
+        fetchingNext: false,
+        fetchNext: () => undefined,
+        enabled: whatsappEnabled,
+      },
     ],
     // The item arrays are memoised above, so these are stable identities that
     // change exactly when the CONTENT changes — no longer `.length`, which could
@@ -198,7 +228,7 @@ export function useUnifiedInbox({
     // No eslint-disable here any more, and that is the proof the change was real:
     // the list this hook needs is now the list exhaustive-deps agrees with.
     [
-      emailItems, chatItems, phoneItems, whatsappItems,
+      emailItems, chatItems, phoneItems, whatsappItems, supportItems,
       emailHasNext, chatHasNext, phoneHasNext, whatsappHasNext,
       emailFetchingNext, chatFetchingNext, phoneFetchingNext, whatsappFetchingNext,
       phoneEnabled, whatsappEnabled, emailQuery, chatQuery, phoneQuery, whatsappQuery,

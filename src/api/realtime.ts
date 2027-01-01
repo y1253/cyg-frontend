@@ -37,6 +37,8 @@ export const REALTIME_TOPICS = [
   'qbo-import',
   /** 2026-12-13: one of this user's bugs / suggestions moved (Building together). */
   'feature-requests',
+  /** Step11 (2027-01-01): an owner and the AI wrote to each other. */
+  'ai-support',
 ] as const;
 
 export type RealtimeTopic = (typeof REALTIME_TOPICS)[number];

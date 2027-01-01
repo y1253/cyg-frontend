@@ -15,11 +15,13 @@ import { useQbReceiptAction } from '@/hooks/quickbooks-books/useQbReceiptAction'
 import { isWorking, useQbReceipts } from '@/hooks/quickbooks-books/useQbReceipts';
 import { cn } from '@/lib/utils';
 import { QbReceiptDialog } from './QbReceiptDialog';
+import { QbReceiptFrom } from './QbReceiptFrom';
 import { fmtDay, money } from './receipt-form';
 
 const LABEL: Record<QbReceiptStatus, string> = {
   PENDING: 'Waiting',
   READING: 'Reading…',
+  WAITING: 'Waiting for the bank',
   REVIEW: 'To review',
   POSTING: 'Saving in QuickBooks…',
   POSTED: 'In QuickBooks',
@@ -56,7 +58,7 @@ export function QbReceiptsDialog({ companyId, onClose }: { companyId: number; on
             Each one is read, matched to its bank transaction and split by product in QuickBooks,
             with the file attached.
             {receipts.data?.fallback &&
-              ` With no bank transaction it becomes an expense on ${receipts.data.fallback.name}.`}
+              ` With no bank transaction 5 days after the purchase it becomes an expense on ${receipts.data.fallback.name}.`}
           </DialogDescription>
         </DialogHeader>
         <button
@@ -135,7 +137,11 @@ export function QbReceiptsDialog({ companyId, onClose }: { companyId: number; on
                     <span
                       className={cn(
                         'text-xs break-words',
-                        r.status === 'FAILED' || r.attachError ? 'text-destructive' : 'text-amber-700',
+                        r.status === 'FAILED' || r.attachError
+                          ? 'text-destructive'
+                          : r.status === 'WAITING'
+                            ? 'text-muted-foreground'
+                            : 'text-amber-700',
                       )}
                     >
                       {r.reason ?? `The file is not in QuickBooks yet: ${r.attachError}`}
@@ -143,6 +149,7 @@ export function QbReceiptsDialog({ companyId, onClose }: { companyId: number; on
                   )}
                 </button>
                 <div className="flex shrink-0 flex-col items-end gap-1">
+                  <QbReceiptFrom companyId={companyId} file={r.file} />
                   {r.total !== null && (
                     <span className="tabular-nums">
                       {money(r.total)} {r.currency}

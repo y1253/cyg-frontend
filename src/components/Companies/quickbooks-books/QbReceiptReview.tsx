@@ -197,7 +197,7 @@ export function QbReceiptReview({
             disabled={busy || !!problem}
             onClick={() =>
               post.mutate(saveOf(form, r, remember), {
-                onSuccess: (saved) => saved.status !== 'REVIEW' && onDone(),
+                onSuccess: (saved) => saved.status !== 'REVIEW' && saved.status !== 'WAITING' && onDone(),
               })
             }
           >

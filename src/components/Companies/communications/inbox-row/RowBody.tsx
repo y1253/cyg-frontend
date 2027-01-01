@@ -4,6 +4,7 @@ import type { UnifiedItem } from '@/components/Companies/communications/types';
 import { EmailRowBody } from './EmailRowBody';
 import { CallRowBody } from './CallRowBody';
 import { SmsRowBody } from './SmsRowBody';
+import { SupportRowBody } from './SupportRowBody';
 import { WhatsAppRowBody } from './WhatsAppRowBody';
 
 interface RowBodyProps {
@@ -45,6 +46,8 @@ export function RowBody({
           callBlockedReason={callBlockedReason}
         />
       );
+    case 'support':
+      return <SupportRowBody row={item.data} />;
     case 'whatsapp':
       return (
         <WhatsAppRowBody

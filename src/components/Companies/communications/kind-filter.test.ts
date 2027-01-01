@@ -123,7 +123,7 @@ describe('matchesKindFilter', () => {
   it('offers a label for every filter it can be given', () => {
     // The Select renders Object.entries(KIND_FILTER_LABELS), so a filter with no label
     // is a value the user can never pick back off again.
-    for (const key of ['all', 'email', 'chat', 'call', 'sms', 'whatsapp', 'voicemail']) {
+    for (const key of ['all', 'email', 'chat', 'call', 'sms', 'whatsapp', 'support', 'voicemail']) {
       expect(KIND_FILTER_LABELS[key]).toBeTruthy();
     }
   });

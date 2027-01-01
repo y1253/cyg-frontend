@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Phone, Unplug } from 'lucide-react';
-import type { IntakeNumber } from '@/api/intakeNumbers';
+import type { IntakeNumber, NumberLine } from '@/api/intakeNumbers';
 import { ReleaseLockedError } from '@/api/phone';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -12,10 +12,12 @@ import { WhatsAppRow } from './WhatsAppRow';
 
 interface NumberCardProps {
   n: IntakeNumber;
+  line?: NumberLine;
 }
 
-export function NumberCard({ n }: NumberCardProps) {
-  const release = useReleaseIntakeNumber();
+export function NumberCard({ n, line = 'intake' }: NumberCardProps) {
+  const release = useReleaseIntakeNumber(line);
+  const support = line === 'support';
   const [confirm, setConfirm] = useState(false);
   const locked = release.error instanceof ReleaseLockedError ? release.error : null;
 
@@ -29,7 +31,7 @@ export function NumberCard({ n }: NumberCardProps) {
           <div className="min-w-0 flex-1">
             <p className="text-lg font-semibold tabular-nums">{formatE164(n.phoneNumber)}</p>
             <p className="text-xs text-muted-foreground">
-              {[n.label, n.region, n.country].filter(Boolean).join(' · ') || 'Receipt number'} · connected{' '}
+              {[n.label, n.region, n.country].filter(Boolean).join(' · ') || (support ? 'AI support number' : 'Receipt number')} · connected{' '}
               {fmtDateTime(n.createdAt)}
             </p>
           </div>
@@ -38,7 +40,7 @@ export function NumberCard({ n }: NumberCardProps) {
           </Badge>
         </div>
 
-        <WhatsAppRow n={n} />
+        <WhatsAppRow n={n} line={line} />
 
         {locked ? (
           <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
@@ -58,7 +60,10 @@ export function NumberCard({ n }: NumberCardProps) {
           </div>
         ) : confirm ? (
           <div className="rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-900">
-            <p>Disconnect this number? Customers texting it will no longer reach us, and it is released at SignalWire.</p>
+            <p>
+              Disconnect this number? {support ? 'Owners' : 'Customers'} texting it will no longer
+              reach us, and it is released at SignalWire.
+            </p>
             <div className="mt-2 flex justify-end gap-2">
               <Button size="sm" variant="outline" onClick={() => setConfirm(false)}>
                 Cancel

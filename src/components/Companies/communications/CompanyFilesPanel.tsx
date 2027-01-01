@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
-  ArrowDown, ArrowUp, ArrowUpDown, CloudUpload, Download, ExternalLink, FileText, Files,
+  ArrowDown, ArrowUp, ArrowUpDown, Bot, CloudUpload, Download, ExternalLink, FileText, Files,
   Folder, FolderOpen, Link2, Loader2, Mail, MessageCircle, MessagesSquare, Paperclip,
   Smartphone, type LucideIcon,
 } from 'lucide-react';
@@ -62,6 +62,7 @@ const CHANNELS: { id: FileChannel; label: string; icon: LucideIcon; notConnected
   { id: 'CHAT', label: 'Chat', icon: MessagesSquare, notConnected: 'No mailbox is connected, so there is no chat.' },
   { id: 'WHATSAPP', label: 'WhatsApp', icon: MessageCircle, notConnected: 'WhatsApp is not connected for this company.' },
   { id: 'SMS', label: 'Texts', icon: Smartphone, notConnected: 'This company has no phone number.' },
+  { id: 'AI_SUPPORT', label: 'AI support', icon: Bot, notConnected: 'The owner has not written to the AI yet.' },
 ];
 
 const ORIGIN_LABEL: Record<FileRow['origin'], string> = {
@@ -69,6 +70,7 @@ const ORIGIN_LABEL: Record<FileRow['origin'], string> = {
   CHAT: 'Chat',
   WHATSAPP: 'WhatsApp',
   SMS: 'Text',
+  AI_SUPPORT: 'AI support',
   UPLOAD: 'Uploaded',
 };
 
@@ -77,6 +79,7 @@ const ORIGIN_ICON: Record<FileRow['origin'], LucideIcon> = {
   CHAT: MessagesSquare,
   WHATSAPP: MessageCircle,
   SMS: Smartphone,
+  AI_SUPPORT: Bot,
   UPLOAD: CloudUpload,
 };
 
@@ -116,6 +119,8 @@ function typeOf(mime: string, filename: string): string {
 
 /** The file as the server fetches it, for "Send to receipts". */
 function sourceOf(open: Opener): ChannelFileSource | null {
+  // Already read when it came in.
+  if (open?.kind === 'channel' && open.source.kind === 'support_file') return null;
   if (open?.kind === 'channel') return open.source;
   if (open?.kind === 'upload' && open.fileKind === 'attachments')
     return { kind: 'company_file', fileKind: 'attachment', id: open.id };
@@ -213,7 +218,14 @@ export function CompanyFilesPanel({
   const chat = useCompanyChannelFiles(companyId, 'CHAT', range);
   const whatsapp = useCompanyChannelFiles(companyId, 'WHATSAPP', range);
   const sms = useCompanyChannelFiles(companyId, 'SMS', range);
-  const channelQueries = { EMAIL: email, CHAT: chat, WHATSAPP: whatsapp, SMS: sms };
+  const support = useCompanyChannelFiles(companyId, 'AI_SUPPORT', range);
+  const channelQueries = {
+    EMAIL: email,
+    CHAT: chat,
+    WHATSAPP: whatsapp,
+    SMS: sms,
+    AI_SUPPORT: support,
+  };
 
   const folders = useMemo(() => uploads.data?.folders ?? [], [uploads.data]);
   const [view, setView] = useState<View>({ kind: 'all' });
@@ -239,8 +251,9 @@ export function CompanyFilesPanel({
       CHAT: rowsOf(chat.data?.pages),
       WHATSAPP: rowsOf(whatsapp.data?.pages),
       SMS: rowsOf(sms.data?.pages),
+      AI_SUPPORT: rowsOf(support.data?.pages),
     } satisfies Record<FileChannel, FileRow[]>;
-  }, [email.data, chat.data, whatsapp.data, sms.data, inRange]);
+  }, [email.data, chat.data, whatsapp.data, sms.data, support.data, inRange]);
 
   const uploadRows = useMemo(
     () =>

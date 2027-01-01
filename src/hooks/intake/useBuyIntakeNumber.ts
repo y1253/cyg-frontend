@@ -1,13 +1,13 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { buyIntakeNumber } from '@/api/intakeNumbers';
+import { buyIntakeNumber, type NumberLine } from '@/api/intakeNumbers';
 import { useAuth } from '@/context/AuthContext';
-import { KEY } from '@/hooks/intake/intakeNumbers';
+import { numbersKey } from '@/hooks/intake/intakeNumbers';
 
-export function useBuyIntakeNumber() {
+export function useBuyIntakeNumber(line: NumberLine = 'intake') {
   const { token } = useAuth();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (data: Parameters<typeof buyIntakeNumber>[1]) => buyIntakeNumber(token!, data),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: KEY }),
+    mutationFn: (data: Parameters<typeof buyIntakeNumber>[2]) => buyIntakeNumber(token!, line, data),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: numbersKey(line) }),
   });
 }

@@ -44,6 +44,13 @@ describe('keysFor', () => {
     expect(flat(keysFor(ev('whatsapp', 3)))).toContain('inbox-summary');
   });
 
+  it('shows what an owner wrote to the AI without moving any badge', () => {
+    const keys = flat(keysFor(ev('ai-support', 7)));
+    expect(keys).toContain('ai-support-conversations:7');
+    expect(keys).toContain('ai-support-messages:7');
+    expect(keys).not.toContain('inbox-summary');
+  });
+
   it('keys the per-user topics without a company', () => {
     // The workspace inbox is one list, not one per company -- a company id on these
     // would silently produce keys that match no query.

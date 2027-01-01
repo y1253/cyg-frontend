@@ -67,6 +67,7 @@ export function QbRulesSection({ companyId, canEdit }: { companyId: number; canE
     localStorage.setItem(storeKey, JSON.stringify([...next]));
   };
   const customNames = rules.data?.pages[0]?.customFieldNames;
+  const showCurrency = (rules.data?.pages[0]?.currencies?.length ?? 0) > 1;
   const allColumns = ruleColumns(rows, customNames ?? []);
   const fieldColumns = allColumns.filter((c) => !hidden.has(c.key));
   const editable = canEdit && !!options.data;
@@ -164,6 +165,7 @@ export function QbRulesSection({ companyId, canEdit }: { companyId: number; canE
                   companyId={companyId}
                   row={r}
                   fieldColumns={fieldColumns}
+                showCurrency={showCurrency}
                   canEdit={editable}
                   options={options.data ?? null}
                   over={drag?.over === r.key ? (refusal ? 'refused' : 'drop') : null}

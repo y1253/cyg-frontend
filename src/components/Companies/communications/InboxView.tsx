@@ -200,8 +200,9 @@ export function InboxView({
   };
 
   // Master "select all" toggles every currently-visible (filtered + loaded) row.
+  const selectable = visibleItems.filter((it) => it.kind !== 'support');
   const allVisibleSelected =
-    visibleItems.length > 0 && visibleItems.every((it) => selectedIds.has(it.data.id));
+    selectable.length > 0 && selectable.every((it) => selectedIds.has(it.data.id));
   const someVisibleSelected =
     !allVisibleSelected && visibleItems.some((it) => selectedIds.has(it.data.id));
 
@@ -215,7 +216,8 @@ export function InboxView({
     onBulk(
       action,
       visibleItems.filter(
-        (it) => selectedIds.has(it.data.id) && !isPendingId(it.data.id),
+        (it) =>
+          selectedIds.has(it.data.id) && it.kind !== 'support' && !isPendingId(it.data.id),
       ),
     );
     setSelectedIds(new Set());
@@ -388,7 +390,7 @@ export function InboxView({
               indeterminate={someVisibleSelected}
               onCheckedChange={() =>
                 setSelectedIds(
-                  allVisibleSelected ? new Set() : new Set(visibleItems.map((it) => it.data.id)),
+                  allVisibleSelected ? new Set() : new Set(selectable.map((it) => it.data.id)),
                 )
               }
             />

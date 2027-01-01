@@ -22,6 +22,7 @@ export function QbRuleRow({
   companyId,
   row,
   fieldColumns,
+  showCurrency,
   canEdit,
   options,
   over,
@@ -35,6 +36,8 @@ export function QbRuleRow({
   row: QbRule;
   /** Request #60: class, tax code, custom fields … as its transactions carry them. */
   fieldColumns: QbRuleColumn[];
+  /** Request #92: the company's names are in more than one currency. */
+  showCurrency: boolean;
   canEdit: boolean;
   /** Request #88: what a click on a value lets staff pick from. */
   options: QbOptions | null;
@@ -79,7 +82,11 @@ export function QbRuleRow({
       <TableCell className="whitespace-normal">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-medium">{row.name}</span>
-          <QbNameTags type={row.type} active={row.active} />
+          <QbNameTags
+            type={row.type}
+            active={row.active}
+            currency={showCurrency ? row.currency : null}
+          />
           {row.primary && (
             <Badge
               className="bg-[#2CA01C] text-white hover:bg-[#2CA01C]"

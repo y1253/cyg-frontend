@@ -1,14 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
-import { fetchIntakeNumbers, isWhatsAppSettingUp } from '@/api/intakeNumbers';
+import { fetchIntakeNumbers, isWhatsAppSettingUp, type NumberLine } from '@/api/intakeNumbers';
 import { useAuth } from '@/context/AuthContext';
-import { KEY } from '@/hooks/intake/intakeNumbers';
+import { numbersKey } from '@/hooks/intake/intakeNumbers';
 
-/** The customer site's receipt numbers, active first. ADMIN only. */
-export function useIntakeNumbers() {
+/** A line's numbers (the customer site's receipt numbers, or AI support), active first. ADMIN only. */
+export function useIntakeNumbers(line: NumberLine = 'intake') {
   const { token } = useAuth();
   return useQuery({
-    queryKey: KEY,
-    queryFn: () => fetchIntakeNumbers(token!),
+    queryKey: numbersKey(line),
+    queryFn: () => fetchIntakeNumbers(token!, line),
     enabled: !!token,
     // WhatsApp setup finishes on the server (Meta's code is read off the number): poll only
     // while a number is still being set up.

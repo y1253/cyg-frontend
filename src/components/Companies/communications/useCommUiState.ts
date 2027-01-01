@@ -53,6 +53,8 @@ export function isValidSelection(value: unknown): value is Selection {
       return str('peer') && str('msgId') && str('msgTime');
     case 'call':
       return str('sid') && str('itemId');
+    case 'support':
+      return typeof s.conversationId === 'number';
     default:
       return false;
   }

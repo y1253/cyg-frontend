@@ -24,6 +24,8 @@ export function QbReceiptDialog({
 }) {
   const receipt = useQbReceipt(companyId, receiptId);
   const r = receipt.data;
+  // One that waits for the bank can be entered by hand at once.
+  const open = r?.status === 'REVIEW' || r?.status === 'WAITING';
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-5xl">
@@ -32,7 +34,7 @@ export function QbReceiptDialog({
             {r ? (r.vendor ?? r.file.filename) : 'Receipt'}
           </DialogTitle>
           <DialogDescription>
-            {r?.status === 'REVIEW'
+            {r && open
               ? (r.reason ?? 'Check it, then save it in QuickBooks.')
               : 'What was read off the receipt.'}
           </DialogDescription>
@@ -41,7 +43,7 @@ export function QbReceiptDialog({
           <Loader2 className="mx-auto my-10 size-5 animate-spin text-muted-foreground" />
         ) : !r ? (
           <p className="text-sm text-destructive">{(receipt.error as Error).message}</p>
-        ) : r.status === 'REVIEW' && canEdit ? (
+        ) : open && canEdit ? (
           // Another transaction or state from the server starts the form again.
           <QbReceiptReview
             key={`${r.id}:${r.transactionId}:${r.payAccountQboId}`}

@@ -27,18 +27,27 @@ export type IntakeWhatsAppStatus = 'PENDING_CODE' | 'VERIFYING' | 'CONNECTED' | 
 export const isWhatsAppSettingUp = (n: IntakeNumber) =>
   n.whatsappStatus === 'PENDING_CODE' || n.whatsappStatus === 'VERIFYING';
 
-const intakeNumbers = new APIClient<IntakeNumber>('/api/intake-numbers');
+/** Whose numbers: the customer site's receipt line, or the AI support line of company owners. */
+export type NumberLine = 'intake' | 'support';
 
-export function fetchIntakeNumbers(token: string): Promise<IntakeNumber[]> {
-  return intakeNumbers.getAll({ token, errorMessage: 'Failed to load the numbers' });
+const BASE: Record<NumberLine, string> = {
+  intake: '/api/intake-numbers',
+  support: '/api/ai-support/numbers',
+};
+
+const numbersOf = (line: NumberLine) => new APIClient<IntakeNumber>(BASE[line]);
+
+export function fetchIntakeNumbers(token: string, line: NumberLine): Promise<IntakeNumber[]> {
+  return numbersOf(line).getAll({ token, errorMessage: 'Failed to load the numbers' });
 }
 
-/** Buys the number on SignalWire and lists it on cygfinance.com. Irreversible and billable. */
+/** Buys the number on SignalWire (a receipt number is then listed on cygfinance.com). Irreversible and billable. */
 export function buyIntakeNumber(
   token: string,
+  line: NumberLine,
   data: { phoneNumber: string; region?: string | null; country?: string; label?: string },
 ): Promise<IntakeNumber> {
-  return intakeNumbers.post(
+  return numbersOf(line).post(
     {
       phoneNumber: data.phoneNumber,
       ...(data.region ? { region: data.region } : {}),
@@ -53,11 +62,16 @@ export function buyIntakeNumber(
  * Disconnects (releases) the number. A lock SignalWire still holds throws
  * `ReleaseLockedError`; `deferIfLocked` takes it off the site now and releases it later.
  */
-export async function releaseIntakeNumber(token: string, id: number, deferIfLocked = false): Promise<void> {
+export async function releaseIntakeNumber(
+  token: string,
+  line: NumberLine,
+  id: number,
+  deferIfLocked = false,
+): Promise<void> {
   try {
     await http<unknown>({
       method: 'DELETE',
-      url: `/api/intake-numbers/${id}${deferIfLocked ? '?deferIfLocked=true' : ''}`,
+      url: `${BASE[line]}/${id}${deferIfLocked ? '?deferIfLocked=true' : ''}`,
       token,
       errorMessage: 'Failed to disconnect the number',
     });
@@ -73,20 +87,20 @@ export async function releaseIntakeNumber(token: string, id: number, deferIfLock
 }
 
 /** Customers can WhatsApp this number too (texts keep working). Answers with its new state. */
-export function enableIntakeWhatsApp(token: string, id: number): Promise<IntakeNumber> {
+export function enableIntakeWhatsApp(token: string, line: NumberLine, id: number): Promise<IntakeNumber> {
   return http<IntakeNumber>({
     method: 'POST',
-    url: `/api/intake-numbers/${id}/whatsapp`,
+    url: `${BASE[line]}/${id}/whatsapp`,
     token,
     errorMessage: 'Failed to turn WhatsApp on',
   });
 }
 
 /** WhatsApp off for this number; customers can still text it. */
-export function disableIntakeWhatsApp(token: string, id: number): Promise<IntakeNumber> {
+export function disableIntakeWhatsApp(token: string, line: NumberLine, id: number): Promise<IntakeNumber> {
   return http<IntakeNumber>({
     method: 'DELETE',
-    url: `/api/intake-numbers/${id}/whatsapp`,
+    url: `${BASE[line]}/${id}/whatsapp`,
     token,
     errorMessage: 'Failed to turn WhatsApp off',
   });

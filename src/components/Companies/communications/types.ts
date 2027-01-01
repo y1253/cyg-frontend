@@ -1,11 +1,13 @@
 import {
   Inbox, Mail, SendHorizonal, AlertOctagon, Trash, Circle, FileText,
-  MessageSquare, Phone, MessageSquareText, MessageCircle, Contact, Paperclip,
+  MessageSquare, Phone, MessageSquareText, MessageCircle, Contact, Paperclip, Bot,
   type LucideIcon,
 } from 'lucide-react';
 import type { EmailSummary, ChatInboxMessage } from '@/api/gmail';
+import type { SupportConversation } from '@/api/aiSupport';
 import type { CallItem, SmsItem } from '@/api/phone';
 import type { WhatsAppItem } from '@/api/whatsapp';
+import { formatE164 } from '@/lib/phone';
 
 export const FOLDERS = [
   { id: 'INBOX', label: 'Inbox', icon: Inbox },
@@ -66,8 +68,22 @@ export const INBOX_TABS = ['INBOX', 'UNCOMPLETED', 'UNREAD'];
  * WhatsApp is its own source (and its own kind): it is paged by a separate endpoint over
  * our own database, with a cursor unrelated to the phone timeline's.
  */
-export type SourceKind = 'email' | 'chat' | 'phone' | 'whatsapp';
-export type ItemKind = 'email' | 'chat' | 'call' | 'sms' | 'whatsapp';
+export type SourceKind = 'email' | 'chat' | 'phone' | 'whatsapp' | 'support';
+export type ItemKind = 'email' | 'chat' | 'call' | 'sms' | 'whatsapp' | 'support';
+
+/**
+ * Step11 (2027-01-01): one row per conversation of the owner with the AI. The AI handles it, so it
+ * is always read and completed: never in Unread / Uncompleted, never selected or marked.
+ */
+export interface SupportItem extends SupportConversation {
+  isRead: true;
+  isCompleted: true;
+}
+
+export const supportRowId = (conversationId: number) => `support:${conversationId}`;
+
+export const supportPeer = (c: Pick<SupportConversation, 'channel' | 'peer'>) =>
+  c.channel === 'EMAIL' ? c.peer : formatE164(c.peer) || c.peer;
 
 /** Also the Select's `items` — base-ui shows the raw value in the trigger without it. */
 export const KIND_FILTER_LABELS: Record<string, string> = {
@@ -77,6 +93,7 @@ export const KIND_FILTER_LABELS: Record<string, string> = {
   call: 'Calls',
   sms: 'Texts',
   whatsapp: 'WhatsApp',
+  support: 'AI support',
   voicemail: 'Voicemail',
 };
 
@@ -115,6 +132,7 @@ export function matchesKindFilter(item: UnifiedItem, filter: KindFilter): boolea
  * does nothing.
  */
 export function isImplicitlyRead(item: UnifiedItem): boolean {
+  if (item.kind === 'support') return true;
   if (item.kind === 'sms') return item.data.direction === 'outbound';
   if (item.kind !== 'call') return false;
   if (item.data.direction === 'outbound') return true;
@@ -215,7 +233,8 @@ export type UnifiedItem =
   | { kind: 'chat'; data: ChatInboxMessage }
   | { kind: 'call'; data: CallItem }
   | { kind: 'sms'; data: SmsItem }
-  | { kind: 'whatsapp'; data: WhatsAppItem };
+  | { kind: 'whatsapp'; data: WhatsAppItem }
+  | { kind: 'support'; data: Omit<SupportItem, 'id'> & { id: string; conversationId: number } };
 
 /**
  * Per-kind chrome: the palette and label that identify a channel at a glance.
@@ -299,6 +318,16 @@ export const KIND_STYLES: Record<ItemKind, KindStyle> = {
     hoverUnread: 'bg-white hover:bg-emerald-50/60',
     hoverRead: 'bg-muted/10 hover:bg-emerald-50/40',
   },
+  support: {
+    label: 'AI support',
+    Icon: Bot,
+    accent: 'bg-indigo-500',
+    dot: 'bg-indigo-500 border-indigo-500',
+    avatar: 'bg-indigo-100 text-indigo-700',
+    badge: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+    hoverUnread: 'bg-white hover:bg-indigo-50/60',
+    hoverRead: 'bg-muted/10 hover:bg-indigo-50/40',
+  },
 };
 
 // Minimal shape needed to natively quote a chat message in a reply.
@@ -331,7 +360,8 @@ export type Selection =
   | { kind: 'chat'; spaceId: string; msgId: string; msgTime: string }
   | { kind: 'sms'; peer: string; msgId: string; msgTime: string }
   | { kind: 'whatsapp'; peer: string; msgId: string; msgTime: string }
-  | { kind: 'call'; sid: string; itemId: string };
+  | { kind: 'call'; sid: string; itemId: string }
+  | { kind: 'support'; conversationId: number };
 
 /**
  * The sort key that merges every channel into one time-ordered list.
@@ -354,6 +384,8 @@ export function getItemTimestamp(item: UnifiedItem): number {
     case 'sms':
     case 'whatsapp':
       return new Date(item.data.at).getTime() || 0;
+    case 'support':
+      return new Date(item.data.lastMessageAt).getTime() || 0;
     default: {
       const exhaustive: never = item;
       return exhaustive;

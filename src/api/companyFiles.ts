@@ -138,7 +138,7 @@ export function downloadCompanyFile(
 // ─── Files from the company's conversations (2026-11-09) ─────────────────────
 
 /** Where a conversation file came from. Server: `communication-files` module. */
-export type FileChannel = 'EMAIL' | 'CHAT' | 'WHATSAPP' | 'SMS';
+export type FileChannel = 'EMAIL' | 'CHAT' | 'WHATSAPP' | 'SMS' | 'AI_SUPPORT';
 
 /**
  * Opaque to the client: the server hands it out with each row and takes it back to fetch

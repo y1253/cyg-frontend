@@ -8,6 +8,7 @@ const row = (key: string, over = {}) => ({
   isMix: false,
   leftover: false,
   active: true,
+  currency: 'CAD' as string | null,
   ...over,
 });
 
@@ -21,6 +22,10 @@ describe('qbMergeRefusal', () => {
   it('takes transactions out of an inactive name, never into one', () => {
     expect(qbMergeRefusal(row('a', { active: false }), row('b'))).toBeNull();
     expect(qbMergeRefusal(row('a'), row('b', { active: false }))).toContain('inactive');
+  });
+  it('refuses another currency, and leaves one not known to the server', () => {
+    expect(qbMergeRefusal(row('a'), row('b', { currency: 'USD' }))).toContain('in CAD, that is in USD');
+    expect(qbMergeRefusal(row('a'), row('b', { currency: null }))).toBeNull();
   });
   it('refuses itself, another type, its own old name and a mix', () => {
     expect(qbMergeRefusal(row('a'), row('a'))).toBeTruthy();

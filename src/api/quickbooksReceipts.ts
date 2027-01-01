@@ -46,6 +46,8 @@ export interface QbLive {
 export type QbReceiptStatus =
   | 'PENDING'
   | 'READING'
+  /** For its bank transaction, until `waitUntil`; then it is entered as a new expense. */
+  | 'WAITING'
   | 'REVIEW'
   | 'POSTING'
   | 'POSTED'
@@ -91,7 +93,10 @@ export interface QbReceipt {
     mimeType: string;
     source: string;
     uploadedBy: string | null;
+    /** The owner's conversation with the AI it came in. */
+    supportConversationId: number | null;
   };
+  waitUntil: string | null;
   createdAt: string;
   postedAt: string | null;
 }

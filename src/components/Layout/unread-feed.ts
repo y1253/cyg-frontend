@@ -12,6 +12,7 @@ import {
   KIND_STYLES,
   type KindStyle,
   type Selection,
+  supportRowId,
 } from '@/components/Companies/communications/types';
 import { INTERNAL_KIND_STYLES } from '@/components/Companies/communications/internal-inbox';
 import { formatEmailDate } from '@/components/Companies/message-utils';
@@ -162,6 +163,7 @@ export function selectionFromFeedItem(item: UnreadFeedItem): Selection | null {
  * stay unread forever and keep reappearing in the bell.
  */
 export function readIdForSelection(selection: Selection): string {
+  if (selection.kind === 'support') return supportRowId(selection.conversationId);
   return selection.kind === 'call' ? selection.itemId : selection.msgId;
 }
 

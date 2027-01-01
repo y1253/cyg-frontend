@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/dialog';
 import { useQbStatus } from '@/hooks/quickbooks-books/useQbStatus';
 import { useTurnOffQb } from '@/hooks/quickbooks-books/useTurnOffQb';
+import { OwnerAlertSetting } from './OwnerAlertSetting';
 import { QbReceiptAccount } from './QbReceiptAccount';
 import { QbSyncButton } from './QbSyncButton';
 import { QbTransferResultView } from './QbTransferResultView';
@@ -87,6 +88,7 @@ export function QbBooksPanel({
         <>
           <QbSyncButton companyId={companyId} status={s} />
           <QbReceiptAccount companyId={companyId} />
+          <OwnerAlertSetting companyId={companyId} />
         </>
       )}
 

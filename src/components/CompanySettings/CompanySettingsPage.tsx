@@ -21,6 +21,7 @@ import { QuickRepliesEditor } from './QuickRepliesEditor';
 import { AudioLibrary } from './AudioLibrary';
 import { SignatureDefaultsCard } from './SignatureDefaultsCard';
 import { SignatureImageLibrary } from './SignatureImageLibrary';
+import { AiSupportCard } from './AiSupportCard';
 import { QboImportSettingsCard } from './QboImportSettingsCard';
 import { usePhoneAudio } from '@/hooks/phone/usePhoneAudio';
 import { SegmentedChoice } from './OverrideField';
@@ -472,6 +473,7 @@ export function CompanySettingsPage() {
       <div className="flex flex-col gap-5 mt-5">
         <SignatureDefaultsCard />
         <SignatureImageLibrary />
+        <AiSupportCard />
         <QboImportSettingsCard />
       </div>
 

@@ -199,6 +199,8 @@ export interface QbRule {
   type: string | null;
   /** Active in QuickBooks. */
   active: boolean;
+  /** Request #92: its currency in QuickBooks; null = not known. */
+  currency: string | null;
   /** What is in QuickBooks under it. */
   count: number;
   /** Request #83: what those add up to (+ = money in). */
@@ -401,6 +403,8 @@ export const fetchQbRules = (companyId: number, offset: number, { q, ...view }: 
     nextOffset: number | null;
     checking: boolean;
     customFieldNames: string[];
+    /** Request #92: every currency the names of the whole list have. */
+    currencies: string[];
   }>({
     url: `${base(companyId)}/rules`,
     params: { offset, ...(q ? { q } : {}), ...view },
